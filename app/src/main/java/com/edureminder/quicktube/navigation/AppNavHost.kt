@@ -173,13 +173,13 @@ fun AppNavHost(nav: NavHostController) {
     val widthClass = com.edureminder.quicktube.core.ui.WidthClass.of(maxWidth)
     val rail = widthClass.isWide && onTab && !barHidden.value
     val homeTab by com.edureminder.quicktube.core.navigation.HomeTabs.selected.collectAsStateWithLifecycle()
-    val selectedTab = if (dest?.hasRoute(HomeRoute::class) == true) homeTab.coerceIn(0, 2) else tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.route::class) } == true }.let { if (it >= 0 && it < 1) it else if (it >= 0) it + 2 else it }
+    val selectedTab = if (dest?.hasRoute(HomeRoute::class) == true) homeTab.coerceIn(0, 2) else tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.route::class) } == true }
     val selectTab = { i: Int ->
         if (i == 1 || i == 2) {
             if (dest?.hasRoute(HomeRoute::class) != true) nav.navigate(HomeRoute) { launchSingleTop = true }
             com.edureminder.quicktube.core.navigation.HomeTabs.show(i)
         } else {
-            val routeIndex = if (i > 2) i - 2 else i
+            val routeIndex = i
             com.edureminder.quicktube.core.navigation.HomeTabs.show(0)
             nav.navigate(tabs[routeIndex].route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
