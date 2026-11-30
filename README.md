@@ -4,11 +4,11 @@
 
 **An Android media utility project with a custom DUO-Tube identity.**
 
-[![CI](https://github.com/savan5685k-beep/DUO-Tube/actions/workflows/ci.yml/badge.svg)](https://github.com/savan5685k-beep/DUO-Tube/actions/workflows/ci.yml)
+[![CI](https://github.com/itz-shavan07/DUO-Tube/actions/workflows/ci.yml/badge.svg)](https://github.com/itz-shavan07/DUO-Tube/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 [![Android](https://img.shields.io/badge/platform-Android-green?logo=android)](https://www.android.com/)
 
-[Latest releases](https://github.com/savan5685k-beep/DUO-Tube/releases) · [Source code](https://github.com/savan5685k-beep/DUO-Tube)
+[Latest releases](https://github.com/itz-shavan07/DUO-Tube/releases) · [Source code](https://github.com/itz-shavan07/DUO-Tube)
 
 </div>
 
@@ -27,7 +27,7 @@ This repository is based on the open-source QuickTube project. Original upstream
 
 ## Download
 
-Official builds will be published on the [GitHub Releases page](https://github.com/savan5685k-beep/DUO-Tube/releases). Until a release is published, there is no official public release APK listed here.
+Official builds will be published on the [GitHub Releases page](https://github.com/itz-shavan07/DUO-Tube/releases). Until a release is published, there is no official public release APK listed here.
 
 ## Project information
 
