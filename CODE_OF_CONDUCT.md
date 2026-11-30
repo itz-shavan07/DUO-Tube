@@ -1,34 +1,39 @@
-# Code of Conduct
+# DUO Tube Community Code of Conduct
 
-This project follows the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
+We want the DUO Tube project community to be welcoming, respectful, constructive, and safe for everyone who participates.
 
-## Our pledge
+## Our commitment
 
-We pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size,
-visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education,
-socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
+Participants should be treated with dignity regardless of age, background, identity, nationality, disability, experience, education, or personal circumstances.
 
-## Our standards
+## Expected behavior
 
-Examples of behavior that contributes to a positive environment:
+- Be respectful and constructive.
+- Discuss ideas and technical decisions without attacking people.
+- Accept feedback gracefully and give it thoughtfully.
+- Keep conversations focused on the project.
+- Respect privacy; do not publish personal information or private content.
+- Follow GitHub's terms and applicable laws.
 
-- Being respectful of differing opinions, viewpoints and experiences
-- Giving and gracefully accepting constructive feedback
-- Focusing on what is best for the community
+## Unacceptable behavior
 
-Examples of unacceptable behavior:
+- Harassment, threats, intimidation, or discriminatory conduct.
+- Insults, personal attacks, trolling, or deliberately disruptive behavior.
+- Sexualized or inappropriate comments, content, or advances.
+- Publishing private information without consent.
+- Sharing malicious files, credentials, private media, or harmful links.
+- Repeatedly derailing discussions or abusing issue/PR processes.
 
-- Sexualized language or imagery, and sexual attention or advances of any kind
-- Trolling, insulting or derogatory comments, and personal or political attacks
-- Public or private harassment
-- Publishing others' private information without their explicit permission
-- Other conduct which could reasonably be considered inappropriate in a professional setting
+## Scope
+
+This code of conduct applies to project spaces, including issues, pull requests, discussions, reviews, and project-related communication.
+
+## Reporting
+
+For ordinary conduct concerns, contact the repository maintainer privately through GitHub. For security vulnerabilities, follow [SECURITY.md](SECURITY.md) and use the private vulnerability-reporting channel. Do not publicly disclose sensitive details.
+
+Reports will be reviewed as fairly and confidentially as reasonably possible. The maintainer may edit or remove content, close discussions, restrict participation, or take other action when necessary to protect the community.
 
 ## Enforcement
 
-Instances of abusive, harassing or otherwise unacceptable behavior may be reported to the maintainer through
-[GitHub's private reporting](https://github.com/devgalib/QuickTube/security/advisories/new) or by contacting
-[@devgalib](https://github.com/devgalib). All complaints will be reviewed and investigated promptly and fairly.
-
-The maintainer may remove, edit or reject comments, commits, code, issues and other contributions that are not aligned with this
-Code of Conduct, and may ban contributors for behavior they deem inappropriate.
+The maintainer is responsible for interpreting and enforcing this code of conduct. Enforcement decisions should be proportionate to the behavior and focused on maintaining a safe, constructive project environment.
