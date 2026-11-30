@@ -2,6 +2,7 @@ package com.edureminder.quicktube.navigation
 
 import com.edureminder.quicktube.core.designsystem.QtTransitions
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.icon.BrandIcons
 import androidx.compose.animation.fadeIn
 import com.edureminder.quicktube.core.designsystem.LocalBottomBarHeight
 import androidx.compose.ui.unit.dp
@@ -101,7 +102,7 @@ import org.koin.compose.koinInject
 
 private val tabs = listOf(
     NavTab(HomeRoute, "Download", QtIcons.Download, QtIcons.Download),
-    NavTab(HomeRoute, "YouTube", QtIcons.YouTube, QtIcons.YouTube),
+    NavTab(HomeRoute, "YouTube", BrandIcons.YouTube, BrandIcons.YouTube),
     NavTab(HomeRoute, "Music", QtIcons.MusicNote, QtIcons.MusicNote),
     NavTab(StatusSaverRoute, "Status", QtIcons.Downloading, QtIcons.Downloading),
     NavTab(LibraryRoute, "Play", QtIcons.PlayCircleOutline, QtIcons.PlayCircle),
