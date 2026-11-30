@@ -1,11 +1,10 @@
 name: Release
 
-# Pushes to `production` build and verify signed APK artifacts. A public Release is
-# published only when workflow_dispatch is run on `production` with publish_release=true.
-# The production environment should enforce required reviewers and branch restrictions.
+# Main is the source of truth. Pushes to main build signed APK artifacts; production
+# is kept in sync automatically. Public Releases are manually published from main.
 on:
   push:
-    branches: [production]
+    branches: [main, production]
   workflow_dispatch:
     inputs:
       publish_release:
@@ -23,7 +22,7 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/production'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'
     name: Build & publish
     runs-on: ubuntu-latest
     timeout-minutes: 60
