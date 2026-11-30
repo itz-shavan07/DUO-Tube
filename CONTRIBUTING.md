@@ -1,71 +1,98 @@
-# Contributing to QuickTube
+# Contributing to DUO Tube
 
-Thanks for helping! This guide covers how to set up the project, how changes get in, and what we look for in a pull request.
+Thank you for considering a contribution. This guide explains how to report a problem, propose an improvement, prepare a change, and submit it for review.
 
-## Ground rules
+## Before you begin
 
-- Be kind and constructive. See the [Code of Conduct](CODE_OF_CONDUCT.md).
-- **All changes go through pull requests to `main`.** Nobody pushes to `main` directly except the maintainer, and only the maintainer can
-  publish releases (`production` branch).
-- One topic per pull request. Small PRs get reviewed much faster.
-- Don't add support for downloading DRM-protected content, and don't post links to piracy, adult or illegal content in issues or PRs.
+- Read the [Code of Conduct](CODE_OF_CONDUCT.md).
+- Search existing issues and pull requests to avoid duplicate work.
+- For large changes, open an issue first and discuss scope.
+- Keep each pull request focused on one concern.
+- Respect upstream QuickTube attribution and all license obligations.
+- Do not add support intended to bypass DRM, access controls, paywalls, or other restrictions. Do not submit illegal, privacy-invasive, adult, or piracy-related content or links.
 
-## Getting started
+## Report or propose
 
-Requirements: Android Studio (latest stable) or JDK 21+, Android SDK with API 37.
+Use the repository's issue forms:
+
+- **Bug report:** include app version, device/Android version, steps, expected behavior, and observed behavior.
+- **Feature request:** explain the problem first, then the proposed solution and alternatives.
+- **Site-support report:** provide only the domain and technical details for content you are authorized to access/save. Avoid sharing personal URLs or private media.
+
+Security issues must be reported privately; see [SECURITY.md](SECURITY.md).
+
+## Development setup
+
+### Requirements
+
+- Android Studio (current stable recommended)
+- JDK 21
+- Android SDK configured for this project
+
+### Clone and build
 
 ```bash
-git clone https://github.com/devgalib/QuickTube.git
-cd QuickTube
-./gradlew :app:installDebug      # build and install on a connected device
-./gradlew testDebugUnitTest       # unit tests
+git clone https://github.com/itz-shavan07/DUO-Tube.git
+cd DUO-Tube
+./gradlew :app:assembleDebug
 ```
 
-You **don't** need `google-services.json` or a signing key. Without them the app builds with analytics turned off,
-and debug builds use the standard debug key.
+### Tests
 
-## Workflow
+Run the relevant tests before submitting:
 
-1. Open (or pick) an issue and say you're working on it, so work isn't duplicated.
-2. Fork the repo and create a branch from `main`: `feature/short-name` or `fix/short-name`.
-3. Make your change, with tests where it makes sense (parsers, resolvers and other pure logic should always have unit tests).
-4. Run `./gradlew :app:assembleDebug testDebugUnitTest` before pushing.
-5. Open a pull request against `main` and fill in the template. CI must be green.
-6. The maintainer reviews it. Address review comments by pushing more commits; we squash on merge.
+```bash
+./gradlew testDebugUnitTest
+```
 
-### Commit messages
+For broader CI checks, see [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Do not claim a test passed unless you ran it and confirmed the result.
 
-Use short, imperative subjects: `Add HLS audio rendition support`, `Fix crash when vault is empty`.
-Reference issues in the body (`Fixes #42`).
+## Branch and pull-request workflow
 
-## Project structure
+1. Fork the repository, if you are an external contributor.
+2. Create a descriptive branch from the current `main`, for example `feature/short-description` or `fix/short-description`.
+3. Make a focused change and add/update tests when appropriate.
+4. Run the relevant build and tests.
+5. Push your branch and open a pull request **against `main`**.
+6. Fill in the pull-request template, including testing evidence and screenshots for UI changes.
+7. Respond to review feedback with follow-up commits.
 
-The app is multi-module (`core/*`, `feature/*`, `app`). Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before larger changes. Key rules:
+The maintainer manages official releases. Contributors must not push to `production`, create official release tags, or publish releases unless explicitly authorized.
 
-- **Features never depend on other features.** Shared code goes into a `core` module; navigation between features goes through
-  `core:navigation` routes and the wiring in `app/`.
-- **Features talk to interfaces** (`MediaRepository`, `DownloadManager`, `Analytics`…), never to concrete implementations or SDKs.
-- UI is Jetpack Compose with the design system in `core:designsystem` (`QtIcons`, `pressable()`, `QtCard`, etc.). Reuse it
-  instead of adding one-off styles.
-- Keep work off the main thread; prefer animating `graphicsLayer` properties and reading fast-changing state in draw/layout lambdas.
+## Architecture and code quality
 
-### Adding site support
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before substantial code changes.
 
-1. If the site's pages declare their video (quality lists, JSON-LD, player configs), extend `PageMediaParser` and add a unit test with a
-   **minimal synthetic HTML snippet** (never real page dumps or real media URLs).
-2. Otherwise, site support usually belongs upstream in [yt-dlp](https://github.com/yt-dlp/yt-dlp); the app picks up its updates daily.
+- Features should not depend on other feature modules.
+- Shared functionality belongs in appropriate `core` modules.
+- Prefer interfaces and existing dependency-injection patterns over direct implementation coupling.
+- Reuse the established design system and existing conventions.
+- Keep expensive work off the main thread.
+- Add tests for pure logic, parsers, resolvers, and regression fixes where feasible.
+- Avoid introducing dependencies without discussing their maintenance, APK-size, security, and license impact.
 
-## Code style
+## Style and commits
 
-- Kotlin official style (`kotlin.code.style=official`) with the settings in `.editorconfig`.
-- Match the surrounding code; comment the *why*, not the *what*.
-- No new libraries without discussing them in an issue first (APK size and licensing matter: the app is GPL-3.0).
+- Follow Kotlin's official style and the repository's `.editorconfig`.
+- Match surrounding code.
+- Explain why in comments; avoid comments that merely restate code.
+- Use concise, imperative commit subjects, e.g. `Fix status viewer lifecycle` or `Add player regression test`.
+- Reference related issues in the commit or PR body when useful.
 
-## Reporting bugs and security issues
+## Pull-request checklist
 
-- Bugs and feature ideas: use the issue forms.
-- Security problems: **don't open a public issue**; see [SECURITY.md](SECURITY.md).
+- [ ] The change is focused and clearly described.
+- [ ] I reviewed the architecture and relevant project documentation.
+- [ ] Relevant build/tests were run and their results are reported.
+- [ ] UI changes include screenshots or a recording where practical.
+- [ ] No secrets, credentials, keystores, personal data, or private media are included.
+- [ ] User-facing text is clear and appropriate.
+- [ ] License and third-party requirements are respected.
+
+## Never commit
+
+Do not commit `local.properties`, signing configuration, keystores, private keys, tokens, passwords, `.env` files, private service-account files, or personal data. Check the diff and staged files before pushing.
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the [GPL-3.0-or-later](LICENSE) license.
+Contributions are submitted under the repository's existing **GNU GPL v3.0** license, subject to the project's applicable upstream and third-party rights. See [LICENSE](LICENSE). Do not change the project's license or remove upstream notices through a contribution.
