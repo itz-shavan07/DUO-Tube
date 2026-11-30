@@ -1,14 +1,20 @@
 package com.edureminder.quicktube.feature.settings
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal data class StableRelease(val tag: String, val url: String)
+internal data class StableRelease(
+    val tag: String,
+    val url: String,
+    val apkUrl: String,
+    val notes: String,
+)
 
-/** Fetches the newest published stable release only. Drafts and prereleases are never offered. */
+/** Fetches the newest published stable release and a compatible APK asset. */
 internal suspend fun fetchLatestStableRelease(): StableRelease? = withContext(Dispatchers.IO) {
     val connection = (URL("https://api.github.com/repos/itz-shavan07/DUO-Tube/releases?per_page=10").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
@@ -27,9 +33,26 @@ internal suspend fun fetchLatestStableRelease(): StableRelease? = withContext(Di
             val release = releases.optJSONObject(i) ?: continue
             if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) continue
             val tag = release.optString("tag_name").takeIf { it.isNotBlank() } ?: continue
-            val url = release.optString("html_url").takeIf { it.startsWith("https://github.com/") }
+            val url = release.optString("html_url").takeIf { it.startsWith("https://github.com/itz-shavan07/DUO-Tube/releases/") }
                 ?: "https://github.com/itz-shavan07/DUO-Tube/releases"
-            return@withContext StableRelease(tag, url)
+            val assets = release.optJSONArray("assets") ?: continue
+            val apkAssets = (0 until assets.length()).mapNotNull { index ->
+                val asset = assets.optJSONObject(index) ?: return@mapNotNull null
+                val name = asset.optString("name")
+                val download = asset.optString("browser_download_url")
+                if (name.endsWith(".apk", ignoreCase = true) &&
+                    download.startsWith("https://github.com/itz-shavan07/DUO-Tube/releases/download/")) name to download
+                else null
+            }
+            // The release workflow names the universal APK DUO-v<version>.apk (without "universal").
+            // Prefer explicitly named universal assets, then any APK that is not ABI-specific.
+            val universal = apkAssets.firstOrNull { it.first.contains("universal", ignoreCase = true) }
+                ?: apkAssets.firstOrNull { asset -> Build.SUPPORTED_ABIS.none { abi -> asset.first.contains(abi, ignoreCase = true) } }
+            val selected = universal ?: Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi ->
+                apkAssets.firstOrNull { it.first.contains(abi, ignoreCase = true) }
+            } ?: continue
+            val notes = release.optString("body").take(4000)
+            return@withContext StableRelease(tag, url, selected.second, notes)
         }
         null
     } finally {
