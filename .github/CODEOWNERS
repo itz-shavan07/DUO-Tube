@@ -1,6 +1,6 @@
-# Every change needs the maintainer's review.
-* @devgalib
+# Repository review ownership
+* @itz-shavan07
 
-# Release pipeline and repository settings: maintainer only.
-/.github/ @devgalib
-/app/build.gradle.kts @devgalib
+# Release and automation configuration requires maintainer review
+/.github/ @itz-shavan07
+/app/build.gradle.kts @itz-shavan07
