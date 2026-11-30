@@ -1,17 +1,38 @@
-## What does this change?
+## Summary
 
-<!-- A short description, and the issue it fixes: "Fixes #123" -->
+<!-- What does this change? Why is it needed? Link an issue if applicable. -->
 
-## How was it tested?
+## Change type
 
-- [ ] `./gradlew :app:assembleDebug` builds
-- [ ] `./gradlew testDebugUnitTest` passes
-- [ ] Tried on a device or emulator (Android version: …)
-- [ ] Screenshots / screen recording for UI changes
+- [ ] Bug fix
+- [ ] Feature or improvement
+- [ ] Documentation
+- [ ] Build / CI / maintenance
+- [ ] Security or privacy
+
+## Validation
+
+<!-- List the commands you ran and their actual results. Do not check boxes for unrun tests. -->
+
+- [ ] `./gradlew :app:assembleDebug`
+- [ ] `./gradlew testDebugUnitTest`
+- [ ] Additional relevant tests/checks (describe below)
+- [ ] Tested on a device/emulator (Android version/device below)
+
+**Commands and results:**
+
+<!-- Paste concise output or explain what was not run. Do not include private logs/secrets. -->
+
+## UI evidence
+
+<!-- Add screenshots/recording for UI changes, or explain why not applicable. -->
 
 ## Checklist
 
-- [ ] Follows the module rules in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) (features don't depend on other features)
-- [ ] No secrets, keystores, `google-services.json` or personal data in the diff
-- [ ] Analytics (if any) sends no URLs, titles, search terms or other personal data
-- [ ] New user-facing strings are clear and short
+- [ ] The PR is focused and its description is complete.
+- [ ] I read the relevant architecture/project documentation.
+- [ ] No secrets, keystores, credentials, personal data, or private media are included.
+- [ ] User-facing text is clear and appropriate.
+- [ ] License and upstream attribution are preserved.
+- [ ] Privacy/security implications have been considered.
+- [ ] Tests were added or updated where appropriate.
