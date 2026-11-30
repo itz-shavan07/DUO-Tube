@@ -48,6 +48,9 @@ jobs:
           keytool -list -keystore "$HOME/.android/debug.keystore" \
             -storepass android -alias androiddebugkey >/dev/null
 
+      - name: Preflight compile and tests before packaging
+        run: ./gradlew testDebugUnitTest testAndroidHostTest desktopTest :desktopApp:compileKotlinDesktop --stacktrace
+
       - name: Build optimized QA APKs (stable debug-signed, .qa package)
         run: ./gradlew :app:assembleQa --no-parallel --stacktrace
 
@@ -77,9 +80,6 @@ jobs:
             esac
           done
           ls -lh dist
-
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest testAndroidHostTest desktopTest :desktopApp:compileKotlinDesktop --stacktrace
 
       - name: Upload installable QA APK artifact
         uses: actions/upload-artifact@v7
