@@ -1,4 +1,4 @@
-# QuickTube for desktop (Linux, Windows, macOS)
+# DUO Tube for desktop (Linux, Windows, macOS)
 
 The desktop app lives in `desktopApp/` and is built with **Compose Multiplatform** on the JVM. It shares the core
 modules and the Home, Search, Bulk and download-sheet screens with the Android app — one codebase, two apps.
@@ -34,8 +34,8 @@ the tag; see "release desktop" in [AGENTS.md](../AGENTS.md)). Desktop releases a
 in-app updater keeps finding the APKs.
 Packaging uses JDK 21 (Gradle's toolchain), because the IDE's bundled runtime has no `jpackage`.
 
-Publishing: GitHub Releases (all formats), Flathub (every Linux distro), the AUR (`quicktube-bin` pointing at the
-release's `.deb`), and winget for Windows.
+Publishing targets are not yet renamed/registered: GitHub Releases (all formats), Flathub, the AUR (`quicktube-bin`),
+and winget for Windows. Existing app data folders remain under `QuickTube` so installs retain access to prior data.
 
 ## How the code is shared
 
