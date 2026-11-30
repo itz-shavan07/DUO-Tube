@@ -74,7 +74,20 @@ jobs:
           fi
 
       - name: Run tests before production build
-        run: ./gradlew testDebugUnitTest testAndroidHostTest desktopTest :desktopApp:compileKotlinDesktop --stacktrace
+        run: |
+          set -euo pipefail
+          # Retry transient repository rate limits; disable configuration cache for Kotlin test task compatibility.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-configuration-cache testDebugUnitTest testAndroidHostTest desktopTest :desktopApp:compileKotlinDesktop --stacktrace; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Tests failed on attempt $attempt; retrying after 20 seconds (transient dependency/network errors may clear)."
+              sleep 20
+            fi
+          done
+          echo "::error::Tests failed after 3 attempts"
+          exit 1
 
       - name: Build signed release APK
         env:
