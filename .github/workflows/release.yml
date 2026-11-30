@@ -1,8 +1,8 @@
 name: Release
 
-# Pushes to `production` build and verify signed APK artifacts. A public Release is
-# published only when workflow_dispatch is run on `production` with publish_release=true.
-# The production environment should enforce required reviewers and branch restrictions.
+# Pushes to `production` run tests, build and verify signed APK artifacts, then publish a public Release.
+# Manual runs publish only when publish_release=true. The production environment should enforce
+# required reviewers and branch restrictions.
 on:
   push:
     branches: [production]
@@ -73,6 +73,9 @@ jobs:
             echo "::warning::GOOGLE_SERVICES_JSON not set; building without Firebase"
           fi
 
+      - name: Run tests before production build
+        run: ./gradlew testDebugUnitTest testAndroidHostTest desktopTest :desktopApp:compileKotlinDesktop --stacktrace
+
       - name: Build signed release APK
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -130,7 +133,7 @@ jobs:
           retention-days: 7
 
       - name: Publish GitHub Release
-        if: inputs.publish_release == true
+        if: github.event_name == 'push' || inputs.publish_release == true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
