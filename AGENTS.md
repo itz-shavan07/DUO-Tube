@@ -1,43 +1,56 @@
-# Agent & maintainer rules (QuickTube)
+# DUO Tube — Agent & maintainer guide
 
-These rules apply to AI coding agents (Claude Code, Copilot, etc.) and humans working in this repository.
+These repository instructions apply to coding agents and human maintainers. Read the relevant documentation before changing code or workflows.
 
-## Git
+## Source of truth and Git workflow
 
-- **"push" / "push code" / "push to GitHub"** → commit the work and push to **`main`** (the default branch).
-- Android and desktop are released separately; do only the one that was asked for.
-  - **"release android" / "push to production"** → make sure `main` is pushed and green, then publish it with
-    `git push origin main:production`. This triggers `.github/workflows/release.yml`, which builds the signed APKs and
-    creates the `vX.Y.Z` GitHub Release marked Latest, which the Android in-app updater reads (see
-    [docs/RELEASING.md](docs/RELEASING.md)).
-  - **"release desktop"** → make sure `main` is pushed and green, then tag it `desktop-v<appVersionBase>.<n>` (`n` is one
-    more than the newest `desktop-v*` tag, starting at 1) and push only that tag: `git tag desktop-v1.0.1 main &&
-    git push origin desktop-v1.0.1`. This triggers `.github/workflows/desktop.yml`, which builds the Linux and Windows
-    installers and attaches them to that tag's GitHub Release. It's never marked Latest, so the Android updater ignores it.
-    Don't touch `production` for it.
-  - **"release" alone** → ask whether Android, desktop or both. **"release both"** → Android first, then desktop.
-- Only touch `production` (Android) or push a `desktop-v*` tag when the maintainer explicitly asks for that release.
-  Never force-push `production`, and never move or delete a pushed release tag.
-- Contributors (anyone but the maintainer) work on a branch in their fork and open a pull request to `main`.
-- Commit messages: short imperative subject, details in the body.
+- `main` is the canonical development branch.
+- Keep `production` synchronized with `main` using the repository's configured automation; do not independently rewrite either branch.
+- Work on a dedicated feature/fix branch when preparing a review. External contributors work in their forks and open PRs against `main`.
+- Do not force-push protected branches or move/delete published release tags.
+- Commit messages should be short, imperative, and describe the change.
+- Never publish a release or change release configuration unless the maintainer explicitly asks.
 
-## Never commit
+## Release rules
 
-`local.properties`, `keystore.properties`, keystores (`*.jks`, `*.keystore`), `google-services.json`, service-account JSON keys,
-`.env` files, or any password, key or token. They're in `.gitignore`. Before every commit, check `git status` for anything secret.
-Release secrets live only in GitHub Actions secrets and on the maintainer's machine.
+- Android releases are built and published by the configured GitHub Actions release workflow. Review [docs/RELEASING.md](docs/RELEASING.md) and [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+- Main is the source of truth; production is synchronized automatically. Public release publishing is controlled by the workflow's explicit release input.
+- Desktop release workflow is separate. Do not create desktop tags or publish desktop builds unless specifically requested.
+- Before any release, verify the exact commit, CI result, signed APKs, checksums, release notes, and approval. Do not state a release is verified unless the evidence exists.
 
-## Code
+## Secrets and sensitive files
 
-- Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first. Features never depend on other features; shared code goes in `core/*`.
-- Use the design system (`core:designsystem`: `QtIcons`, `pressable()`, `QtCard`, `PillButton`, `LocalBottomBarHeight`…).
-- Analytics: only coarse, anonymous events through the `Analytics` interface. Never log URLs, titles, search terms or file
-  names. Download events may carry the site's domain only (`DownloadStats.site`, e.g. "tiktok.com"), the country and a short
-  reason code (`DownloadStats.reason` / `findReason`). Download failures are events, never Crashlytics reports.
-- Before pushing: `./gradlew :app:assembleDebug testDebugUnitTest testAndroidHostTest desktopTest :desktopApp:compileKotlinDesktop` must pass.
-- Shared code: modules with `src/commonMain` are Kotlin Multiplatform (Android + desktop). Put Android-only code in
-  `androidMain` and desktop-only code in `desktopMain` behind `expect`/`actual` or an interface bound in Koin; never
-  import `android.*` in `commonMain`. See [docs/DESKTOP.md](docs/DESKTOP.md).
-- Layouts must work from a small phone to a wide desktop window: use `LocalWidthClass`, `readableWidth()`,
-  adaptive grids (`GridCells.Adaptive`) and `QtNavRail` from `core:ui` rather than fixed column counts or widths.
-- On-device tests keep the app installed (`android.injected.androidTest.leaveApksInstalledAfterRun=true`) so user data isn't wiped.
+Never commit or reveal:
+
+- `local.properties`, `keystore.properties`, `*.jks`, `*.keystore`, `*.p12`, `*.pem`
+- `google-services.json` or private service-account JSON
+- `.env` files, tokens, passwords, signing credentials, or private keys
+- personal data, private media, or sensitive logs
+
+Check `git status`, the diff, and staged files before committing. Signing secrets belong only in approved GitHub Actions secrets and secure local storage.
+
+## Code and architecture
+
+- Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before substantial changes.
+- Features must not depend directly on other features; shared code belongs in `core/*`.
+- Use repository interfaces, dependency injection, and existing module conventions.
+- Reuse the design system rather than creating unrelated one-off components.
+- Keep blocking/expensive work off the UI thread.
+- Add tests for pure logic and regressions whenever practical.
+- Follow Kotlin official style and `.editorconfig`.
+- Consider privacy, security, performance, APK size, and license impact when adding dependencies.
+
+## Privacy and security
+
+- Do not introduce analytics, crash-reporting, or tracking without explicit maintainer review and documented privacy implications.
+- Never log user URLs, titles, search terms, file names, tokens, or other sensitive content.
+- Review WebView, file-provider, permissions, and exported-component changes carefully.
+- Do not weaken security checks simply to make a test pass.
+
+## Validation
+
+Run the relevant checks and report exact results. The CI workflow is the authoritative automated check for the commit it ran on. A local result or a run from another SHA is not evidence that the current commit passed.
+
+## Maintainer communication
+
+If a requirement is ambiguous, ask one focused question before making a risky or irreversible change. Summarize the diff, validation, limitations, and any follow-up required.
