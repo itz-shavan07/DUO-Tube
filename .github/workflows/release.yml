@@ -4,7 +4,7 @@ name: Release
 # is kept in sync automatically. Public Releases are manually published from main.
 on:
   push:
-    branches: [main, production]
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish_release:
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'
+    if: github.ref == 'refs/heads/main'
     name: Build & publish
     runs-on: ubuntu-latest
     timeout-minutes: 60
