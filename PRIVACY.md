@@ -1,13 +1,38 @@
-# Privacy
+# Privacy notes
 
-DUO Tube does not include analytics or crash-reporting SDKs. The analytics abstraction is no-op. The unused games Remote Config fetch was removed.
+This document describes the app behavior reflected in the repository. It is not a guarantee that every third-party service or website has the same privacy practices.
 
-The app makes network requests when the user searches, opens websites, or downloads media. Media extraction may contact the website/provider the user selected. Browser and downloader HTTP support remains enabled for user-directed HTTP links; HTTPS pages block mixed HTTP subresources and WebView SSL errors are cancelled.
+## Analytics and crash reporting
 
-Voice search uses the Android system speech-recognition service. Depending on the provider and device, audio may be processed off-device. DUO does not record or store voice audio. Microphone permission is requested only after the user invokes voice search.
+The current DUO Tube build does not include analytics or crash-reporting SDKs. The analytics abstraction is configured as a no-op. This is based on source/configuration review, not independent network-traffic verification.
 
-Media/gallery access is requested only for the related feature. APK installation/updating is not an in-app feature and no installer permission is requested.
+## Network activity
 
-The exported MediaSession is used for external playback controls. Media3 default policy gives untrusted controllers read-only access; trusted controllers may control playback.
+Network requests may occur when the user searches, opens websites, requests media information, or uses media-related features. Extraction and media operations may contact the selected website, provider, or third-party service. Those services may process request information according to their own policies.
 
-WebView JavaScript bridges are used for media sniffing/extraction. They remain a security-review item because they are available to page scripts. URL filtering and WebView Safe Browsing are enabled, but URL filters cannot classify all images/videos hosted on allowed sites.
+User-directed HTTP links are supported in relevant browser/downloader flows. HTTPS pages block mixed-content subresources, and WebView SSL errors are cancelled. Global cleartext compatibility and related security trade-offs are documented in the project readiness review.
+
+## Voice search
+
+Voice search uses Android's system speech-recognition service. Depending on the device and configured provider, recognition may process audio on-device or remotely. DUO Tube does not record or store voice audio. Microphone permission is requested when the user invokes voice search.
+
+## Permissions and media
+
+Permissions are requested for relevant features and user actions. Media/gallery access is used for the related media features. The app does not include an in-app APK installer/update permission flow; update information links to the official releases page.
+
+## Playback controls
+
+The exported MediaSession supports external playback controls. Access behavior depends on Android/Media3 controller trust and platform policy.
+
+## WebView and residual risks
+
+WebView JavaScript bridges are used for media-related page processing. These bridges and URL/content filtering are security-review areas. Safe Browsing and relevant WebView restrictions are enabled, but filters cannot reliably classify every image/video or every page behavior hosted by an allowed site.
+
+## Data choices and user responsibility
+
+- Review app permissions on your device.
+- Avoid entering passwords or sensitive information into websites opened inside the app unless you trust the site.
+- Do not share private URLs, media, logs, or credentials in public issue reports.
+- Use media features only where you have authorization and where the source's terms and applicable laws permit.
+
+For vulnerability reports, see [SECURITY.md](SECURITY.md). For project code and build details, see [README.md](README.md).
