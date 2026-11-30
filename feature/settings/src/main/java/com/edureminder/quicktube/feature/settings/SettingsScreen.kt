@@ -22,6 +22,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +69,10 @@ fun SettingsScreen(actions: SettingsActions) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val trash by vm.trashCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var updateStatus by remember { mutableStateOf("Tap to check for updates") }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var availableReleaseUrl by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().readableWidth().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarHeight.current)) {
         item {
             Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 6.dp))
@@ -115,12 +122,40 @@ fun SettingsScreen(actions: SettingsActions) {
                         .putExtra(Intent.EXTRA_SUBJECT, "DUO feedback"), "Send feedback"))
                 }
                 RowDivider()
-                NavRow(QtIcons.Share, "Share DUO", tint = Green) {
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(
-                        Intent.EXTRA_TEXT, "Download videos and music with DUO: https://play.google.com/store/apps/details?id=${context.packageName}",
-                    ), "Share DUO"))
+                NavRow(QtIcons.Share, "Share DUO", "Official DUO Tube release page", tint = Green) {
+                    val shareText = "DUO Tube — official downloads: https://github.com/itz-shavan07/DUO-Tube/releases"
+                    runCatching {
+                        context.startActivity(Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText),
+                            "Share DUO Tube",
+                        ))
+                    }
                 }
                 RowDivider()
+                NavRow(QtIcons.Refresh, "Check for updates", updateStatus, tint = Teal) {
+                    val updateUrl = availableReleaseUrl
+                    if (updateUrl != null) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl))) }
+                    } else if (!checkingUpdate) {
+                        checkingUpdate = true
+                        updateStatus = "Checking GitHub releases…"
+                        scope.launch {
+                            try {
+                                val release = fetchLatestStableRelease()
+                                availableReleaseUrl = null
+                                updateStatus = if (release == null) "No stable release found" else when (compareVersions(appVersion(context), release.tag)) {
+                                    null -> "Latest stable: ${release.tag}"
+                                    -1 -> { availableReleaseUrl = release.url; "Update available: ${release.tag} · Tap to open" }
+                                    else -> "You're up to date · ${release.tag}"
+                                }
+                            } catch (_: Exception) {
+                                updateStatus = "Network error · Tap to retry"
+                            } finally {
+                                checkingUpdate = false
+                            }
+                        }
+                    }
+                }
                 RowDivider()
                 NavRow(QtIcons.Info, "About", trailing = "v" + appVersion(context), tint = Blue, onClick = actions.about)
             }
