@@ -57,6 +57,7 @@ import com.edureminder.quicktube.core.navigation.VideoRoute
 import androidx.navigation.NavDestination.Companion.hasRoute
 import com.edureminder.quicktube.navigation.UrlRouter
 import com.edureminder.quicktube.ui.AppTheme
+import com.edureminder.quicktube.feature.settings.LaunchUpdateChecker
 import com.edureminder.quicktube.ui.isDark
 import org.koin.android.ext.android.inject
 
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             AppTheme(s) {
+                LaunchUpdateChecker(BuildConfig.VERSION_NAME)
                 // Back on the first screen: leave like the home button would. Handled here (registered before the
                 // screens' own handlers, so it only runs when none of them does), Android has no back gesture left to
                 // animate with its shrinking "back to home" card.
