@@ -197,7 +197,7 @@ fun AboutScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val installedVersion = appVersion(context).ifBlank { "unknown" }
     var updateStatus by remember { mutableStateOf("Tap to check latest stable release") }
-    var releaseUrl by remember { mutableStateOf("https://github.com/savan5685k-beep/DUO-Tube/releases") }
+    var releaseUrl by remember { mutableStateOf("https://github.com/itz-shavan07/DUO-Tube/releases") }
     var checking by remember { mutableStateOf(false) }
 
     fun openReleases() {
