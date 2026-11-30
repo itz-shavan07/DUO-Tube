@@ -52,11 +52,13 @@ Choose the APK that matches your device architecture when available, or use the 
 
 <div align="center">
 
-| Home | Formats | Browser |
+| Formats | Browser | Watch |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/01_home.jpg" width="220" alt="DUO Tube home screen"/> | <img src="docs/screenshots/02_formats.jpg" width="220" alt="Media formats screen"/> | <img src="docs/screenshots/03_browser.jpg" width="220" alt="In-app browser"/> |
-| Watch | Music | Themes |
-| <img src="docs/screenshots/04_watch.jpg" width="220" alt="Watch screen"/> | <img src="docs/screenshots/05_music.jpg" width="220" alt="Music screen"/> | <img src="docs/screenshots/06_themes.jpg" width="220" alt="Theme options"/> |
+| <img src="docs/screenshots/02_formats.jpg" width="220" alt="Media formats screen"/> | <img src="docs/screenshots/03_browser.jpg" width="220" alt="In-app browser"/> | <img src="docs/screenshots/04_watch.jpg" width="220" alt="Watch screen"/> |
+
+| Themes |
+|:---:|
+| <img src="docs/screenshots/06_themes.jpg" width="220" alt="Theme options"/> |
 
 </div>
 
