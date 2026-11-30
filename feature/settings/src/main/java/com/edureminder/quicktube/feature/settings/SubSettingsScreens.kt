@@ -194,96 +194,108 @@ fun RegionScreen(onBack: () -> Unit) {
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val installedVersion = appVersion(context).ifBlank { "unknown" }
-    var updateStatus by remember { mutableStateOf("Tap to check latest stable release") }
-    var releaseUrl by remember { mutableStateOf("https://github.com/itz-shavan07/DUO-Tube/releases") }
-    var checking by remember { mutableStateOf(false) }
-
-    fun openReleases() {
-        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(releaseUrl))) }
-    }
-    fun shareApp() {
-        val text = "DUO Tube v$installedVersion\nOfficial releases and downloads: $releaseUrl"
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
-        runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Share DUO Tube")) }
-    }
+    val githubProfile = "https://github.com/itz-shavan07"
 
     Scaffold(topBar = { QtTopBar("About", onBack) }) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).readableWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.fillMaxSize().padding(pad).readableWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             androidx.compose.foundation.layout.Box(
-                Modifier.padding(top = 12.dp, bottom = 16.dp).size(84.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                Modifier.padding(top = 8.dp, bottom = 14.dp).size(88.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
                     .background(LocalQtExtras.current.brand),
                 contentAlignment = Alignment.Center,
-            ) { androidx.compose.material3.Icon(QtIcons.Download, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp)) }
+            ) { androidx.compose.material3.Icon(QtIcons.Download, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(42.dp)) }
             Text("DUO Tube", style = BrandTitle.copy(brush = LocalQtExtras.current.brand))
             Text("Version $installedVersion", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            QtCard(Modifier.padding(top = 16.dp)) {
-                NavRow(QtIcons.Refresh, "Check for updates", updateStatus) {
-                    if (!checking) {
-                        checking = true
-                        updateStatus = "Checking GitHub releases…"
-                        scope.launch {
-                            try {
-                                val release = fetchLatestStableRelease()
-                                if (release == null) {
-                                    updateStatus = "No published stable release found"
-                                } else {
-                                    releaseUrl = release.url
-                                    updateStatus = when (compareVersions(installedVersion, release.tag)) {
-                                        null -> "Latest stable: ${release.tag} · version comparison unavailable"
-                                        -1 -> "Update available: ${release.tag}"
-                                        else -> "You're up to date · ${release.tag}"
-                                    }
-                                }
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                updateStatus = "Couldn't check (offline/network error). Tap to retry."
-                            } finally {
-                                checking = false
-                            }
+            QtCard(Modifier.padding(top = 22.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("About DUO Tube", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "A simple media companion to search, watch and save supported media from services you choose.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+            QtCard(Modifier.padding(top = 12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("Developer", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Shavan Kumar", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 6.dp))
+                    Text("Independent developer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth().padding(top = 14.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .pressable(scaleDown = 0.98f) {
+                                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(githubProfile))) }
+                            }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GitHubVectorMark(Modifier.size(28.dp), MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surface)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text("GitHub profile", style = MaterialTheme.typography.titleSmall)
+                            Text("@itz-shavan07", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Text("↗", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                RowDivider()
-                NavRow(QtIcons.Download, "Open releases", "Official GitHub releases and downloads") { openReleases() }
-                RowDivider()
-                NavRow(QtIcons.Share, "Share DUO Tube", "Share app version and official releases link") { shareApp() }
+            }
+            QtCard(Modifier.padding(top = 12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("License & acknowledgements", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "DUO Tube is distributed under GNU GPL v3.0. Third-party libraries and trademarks belong to their respective owners.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
             }
             Text(
-                "Search, watch and save supported media from services you choose. " +
-                    "Share supported media links with DUO Tube to save them locally.",
-                textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 24.dp),
-            )
-            Text("Developer", style = MaterialTheme.typography.titleSmall)
-            Text("Shavan", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
-            Text("Independent developer · Student project", textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            Text("AI-assisted development: OpenAI ChatGPT", textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp))
-            Text("Copyright © 2026 Shavan", style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 12.dp))
-            Text("License & acknowledgements", style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(top = 20.dp))
-            Text(
-                "DUO Tube is distributed under GNU GPL v3.0 (see the project LICENSE file). " +
-                    "NewPipe Extractor (GPLv3) · AndroidX Media3, Room, Navigation, DataStore (Apache 2.0) · Koin (Apache 2.0) · " +
-                    "Coil (Apache 2.0) · OkHttp (Apache 2.0) · Kotlin Coroutines & Serialization (Apache 2.0). " +
-                    "Third-party names and trademarks belong to their respective owners.",
+                "No analytics or crash-reporting telemetry is included. External services may receive requests when you use their websites or features. Only save content you are authorized to keep.",
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
             )
-            Text(
-                "DUO Tube does not include analytics or crash-reporting telemetry. External services may receive requests when you use their websites or features. Only save content you are authorized to keep.",
-                textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 24.dp),
-            )
+            Text("Copyright © 2026 Shavan Kumar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun GitHubVectorMark(
+    modifier: Modifier = Modifier,
+    tint: androidx.compose.ui.graphics.Color,
+    cutout: androidx.compose.ui.graphics.Color,
+) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val scale = size.minDimension / 24f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        drawCircle(tint, 9.5f * scale, androidx.compose.ui.geometry.Offset(cx, cy))
+        val ears = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx - 7f * scale, cy - 5f * scale)
+            lineTo(cx - 10f * scale, cy - 12f * scale)
+            lineTo(cx - 3f * scale, cy - 9f * scale)
+            lineTo(cx + 3f * scale, cy - 9f * scale)
+            lineTo(cx + 10f * scale, cy - 12f * scale)
+            lineTo(cx + 7f * scale, cy - 5f * scale)
+            close()
+        }
+        drawPath(ears, tint)
+        drawCircle(cutout, 1.1f * scale, androidx.compose.ui.geometry.Offset(cx - 3f * scale, cy - 1f * scale))
+        drawCircle(cutout, 1.1f * scale, androidx.compose.ui.geometry.Offset(cx + 3f * scale, cy - 1f * scale))
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx - 5f * scale, cy + 6f * scale)
+            lineTo(cx - 7f * scale, cy + 12f * scale)
+            lineTo(cx - 3f * scale, cy + 10f * scale)
+            lineTo(cx, cy + 12f * scale)
+            lineTo(cx + 3f * scale, cy + 10f * scale)
+            lineTo(cx + 7f * scale, cy + 12f * scale)
+            lineTo(cx + 5f * scale, cy + 6f * scale)
+            close()
+        }
+        drawPath(body, tint)
     }
 }
 
