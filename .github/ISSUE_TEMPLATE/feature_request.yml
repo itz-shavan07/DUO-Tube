@@ -1,18 +1,31 @@
 name: Feature request
-description: Suggest an idea or improvement
+description: Suggest a thoughtful improvement for DUO Tube
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing requests first. Explain the user problem and keep suggestions focused.
   - type: textarea
     id: problem
     attributes:
-      label: What problem would this solve?
-    validations: { required: true }
+      label: What problem or need does this address?
+      description: Describe the use case rather than only naming a feature.
+    validations:
+      required: true
   - type: textarea
-    id: solution
+    id: proposal
     attributes:
-      label: What would you like to happen?
-    validations: { required: true }
+      label: Proposed solution
+      description: What would you like DUO Tube to do?
+    validations:
+      required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives you've considered
+      label: Alternatives or context
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context
+      description: Avoid sharing private media, personal information, credentials, or sensitive URLs.
