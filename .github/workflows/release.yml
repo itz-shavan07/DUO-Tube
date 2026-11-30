@@ -1,7 +1,8 @@
 name: Release
 
-# Pushing to `production` publishes a signed APK as a GitHub Release.
-# Only the repository owner can push to `production` (enforced by a repository ruleset).
+# Pushes to `production` build and verify signed APK artifacts. A public Release is
+# published only when workflow_dispatch is run on `production` with publish_release=true.
+# The production environment should enforce required reviewers and branch restrictions.
 on:
   push:
     branches: [production]
@@ -22,6 +23,7 @@ permissions:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/production'
     name: Build & publish
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -41,6 +43,7 @@ jobs:
       - name: Work out the version
         id: version
         run: |
+          set -euo pipefail
           base=$(grep -E '^appVersionBase=' gradle.properties | cut -d= -f2)
           code=${{ github.run_number }}
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -55,6 +58,7 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          set -euo pipefail
           for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
             if [ -z "${!name}" ]; then echo "::error::$name secret is missing"; exit 1; fi
           done
@@ -83,6 +87,7 @@ jobs:
         env:
           EXPECTED_CERT_SHA256: 45f117b4c36b2c5c9592a50faa5c572c2415d7b3d25d0f4ea19eda980b5dc88c
         run: |
+          set -euo pipefail
           dir=app/build/outputs/apk/release
           ls -la "$dir"
           # Newest build-tools that actually ships apksigner.
@@ -129,6 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           tag="v${{ steps.version.outputs.name }}"
           universal="dist/DUO-$tag.apk"
           # The previous Android release: skip prereleases (the video decoder pack) and desktop-v* releases.
