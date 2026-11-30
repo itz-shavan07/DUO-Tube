@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +42,9 @@ import com.edureminder.quicktube.core.designsystem.icon.QtIcons
 import android.os.Environment
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import java.util.Locale
 
 private fun speedLabel(kbps: Int) = when {
@@ -199,6 +204,29 @@ fun AboutScreen(onBack: () -> Unit) {
     var updateStatus by remember { mutableStateOf("Tap to check latest stable release") }
     var releaseUrl by remember { mutableStateOf("https://github.com/itz-shavan07/DUO-Tube/releases") }
     var checking by remember { mutableStateOf(false) }
+    var availableRelease by remember { mutableStateOf<StableRelease?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
+    var downloadedApk by remember { mutableStateOf<File?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (!checking) {
+            checking = true
+            try {
+                val release = fetchLatestStableRelease()
+                if (release != null && compareVersions(installedVersion, release.tag) == -1) {
+                    availableRelease = release
+                    releaseUrl = release.url
+                    showUpdateDialog = true
+                    updateStatus = "Update available: ${release.tag}"
+                } else if (release != null) updateStatus = "You're up to date · ${release.tag}"
+            } catch (_: Exception) {
+                updateStatus = "Update check failed · tap to retry"
+            } finally { checking = false }
+        }
+    }
 
     fun openReleases() {
         runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(releaseUrl))) }
@@ -221,6 +249,11 @@ fun AboutScreen(onBack: () -> Unit) {
             ) { androidx.compose.material3.Icon(QtIcons.Download, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp)) }
             Text("DUO Tube", style = BrandTitle.copy(brush = LocalQtExtras.current.brand))
             Text("Version $installedVersion", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            availableRelease?.let { release ->
+                TextButton(onClick = { showUpdateDialog = true }, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Update available · ${release.tag}")
+                }
+            }
             QtCard(Modifier.padding(top = 16.dp)) {
                 NavRow(QtIcons.Refresh, "Check for updates", updateStatus) {
                     if (!checking) {
@@ -233,6 +266,10 @@ fun AboutScreen(onBack: () -> Unit) {
                                     updateStatus = "No published stable release found"
                                 } else {
                                     releaseUrl = release.url
+                                    if (compareVersions(installedVersion, release.tag) == -1) {
+                                        availableRelease = release
+                                        showUpdateDialog = true
+                                    }
                                     updateStatus = when (compareVersions(installedVersion, release.tag)) {
                                         null -> "Latest stable: ${release.tag} · version comparison unavailable"
                                         -1 -> "Update available: ${release.tag}"
@@ -284,6 +321,46 @@ fun AboutScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 24.dp),
             )
         }
+    }
+    val release = availableRelease
+    if (showUpdateDialog && release != null) {
+        AlertDialog(
+            onDismissRequest = { if (!downloading) showUpdateDialog = false },
+            title = { Text("DUO Tube update available") },
+            text = {
+                Column {
+                    Text("Version ${release.tag}")
+                    if (release.notes.isNotBlank()) Text(release.notes, modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    if (downloading) {
+                        LinearProgressIndicator(progress = { downloadProgress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                        Text("Downloading $downloadProgress%", modifier = Modifier.padding(top = 6.dp))
+                    }
+                    updateError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+                    downloadedApk?.let { Text("APK downloaded. Tap Install to continue.", modifier = Modifier.padding(top = 8.dp)) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !downloading, onClick = {
+                    val apk = downloadedApk
+                    if (apk != null) {
+                        if (android.os.Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+                            updateError = "Allow DUO Tube to install updates, then return and tap Install again."
+                        } else runCatching { installDownloadedUpdate(context, apk) }.onFailure { updateError = "Installer couldn't open: ${it.message}" }
+                    } else if (!downloading) {
+                        downloading = true; updateError = null; downloadProgress = 0
+                        scope.launch {
+                            try {
+                                downloadedApk = downloadUpdateApk(context, release.apkUrl) { downloadProgress = it }
+                            } catch (e: Exception) {
+                                updateError = "Download failed: ${e.message ?: "Please retry"}"
+                            } finally { downloading = false }
+                        }
+                    }
+                }) { Text(if (downloadedApk == null) "Download update" else "Install update") }
+            },
+            dismissButton = { TextButton(enabled = !downloading, onClick = { showUpdateDialog = false }) { Text("Later") } },
+        )
     }
 }
 
