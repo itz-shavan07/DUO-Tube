@@ -150,3 +150,18 @@ jobs:
       - name: Clean up secrets
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks" app/google-services.json
+
+  sync-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: Keep production synchronized with main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Sync production branch
+        run: git push origin main:production
