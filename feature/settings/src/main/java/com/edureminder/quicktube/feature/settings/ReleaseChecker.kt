@@ -44,7 +44,10 @@ internal suspend fun fetchLatestStableRelease(): StableRelease? = withContext(Di
                     download.startsWith("https://github.com/itz-shavan07/DUO-Tube/releases/download/")) name to download
                 else null
             }
+            // The release workflow names the universal APK DUO-v<version>.apk (without "universal").
+            // Prefer explicitly named universal assets, then any APK that is not ABI-specific.
             val universal = apkAssets.firstOrNull { it.first.contains("universal", ignoreCase = true) }
+                ?: apkAssets.firstOrNull { asset -> Build.SUPPORTED_ABIS.none { abi -> asset.first.contains(abi, ignoreCase = true) } }
             val selected = universal ?: Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi ->
                 apkAssets.firstOrNull { it.first.contains(abi, ignoreCase = true) }
             } ?: continue
