@@ -10,7 +10,7 @@ internal data class StableRelease(val tag: String, val url: String)
 
 /** Fetches the newest published stable release only. Drafts and prereleases are never offered. */
 internal suspend fun fetchLatestStableRelease(): StableRelease? = withContext(Dispatchers.IO) {
-    val connection = (URL("https://api.github.com/repos/savan5685k-beep/DUO-Tube/releases?per_page=10").openConnection() as HttpURLConnection).apply {
+    val connection = (URL("https://api.github.com/repos/itz-shavan07/DUO-Tube/releases?per_page=10").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 8_000
         readTimeout = 8_000
@@ -28,7 +28,7 @@ internal suspend fun fetchLatestStableRelease(): StableRelease? = withContext(Di
             if (release.optBoolean("draft", true) || release.optBoolean("prerelease", true)) continue
             val tag = release.optString("tag_name").takeIf { it.isNotBlank() } ?: continue
             val url = release.optString("html_url").takeIf { it.startsWith("https://github.com/") }
-                ?: "https://github.com/savan5685k-beep/DUO-Tube/releases"
+                ?: "https://github.com/itz-shavan07/DUO-Tube/releases"
             return@withContext StableRelease(tag, url)
         }
         null
