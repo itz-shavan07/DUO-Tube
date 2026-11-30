@@ -6,7 +6,7 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal data class StableRelease(val tag: String, val url: String)
+internal data class StableRelease(val tag: String, val url: String, val apkUrl: String, val notes: String)
 
 /** Fetches the newest published stable release only. Drafts and prereleases are never offered. */
 internal suspend fun fetchLatestStableRelease(): StableRelease? = withContext(Dispatchers.IO) {
@@ -29,7 +29,20 @@ internal suspend fun fetchLatestStableRelease(): StableRelease? = withContext(Di
             val tag = release.optString("tag_name").takeIf { it.isNotBlank() } ?: continue
             val url = release.optString("html_url").takeIf { it.startsWith("https://github.com/") }
                 ?: "https://github.com/itz-shavan07/DUO-Tube/releases"
-            return@withContext StableRelease(tag, url)
+            val assets = release.optJSONArray("assets") ?: continue
+            var apkUrl: String? = null
+            for (a in 0 until assets.length()) {
+                val asset = assets.optJSONObject(a) ?: continue
+                val name = asset.optString("name")
+                val download = asset.optString("browser_download_url")
+                if (name.endsWith(".apk") && !name.contains("arm64-v8a") && !name.contains("armeabi-v7a") &&
+                    download.startsWith("https://github.com/itz-shavan07/DUO-Tube/releases/download/")) {
+                    apkUrl = download
+                    break
+                }
+            }
+            if (apkUrl == null) continue
+            return@withContext StableRelease(tag, url, apkUrl, release.optString("body").take(5000))
         }
         null
     } finally {
