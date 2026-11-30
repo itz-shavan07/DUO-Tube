@@ -1,28 +1,41 @@
-name: Website not supported
-description: A site's videos can't be downloaded
+name: Website compatibility report
+description: Report a compatibility issue for a site you are authorized to use
 labels: [site-support]
 body:
   - type: markdown
     attributes:
       value: |
-        Please only report sites whose content you have the right to download. Don't post links to adult or illegal content.
-        Most sites are handled by the bundled yt-dlp engine, which updates itself daily, so try again tomorrow first.
+        Only report sites and content you are authorized to access and save.
+        Do not submit adult, illegal, piracy, DRM-bypass, private, or sensitive links.
+        The bundled extraction engine may receive updates; check whether the issue persists after updating.
   - type: input
-    id: site
+    id: domain
     attributes:
-      label: Website (domain only)
+      label: Website domain (domain only)
       placeholder: example.com
-    validations: { required: true }
+    validations:
+      required: true
   - type: dropdown
-    id: where
+    id: flow
     attributes:
-      label: Where did you try?
-      options: [In-app browser, Shared a link from another app, Pasted a link]
-    validations: { required: true }
+      label: Where did the issue occur?
+      options:
+        - In-app browser
+        - Shared a link from another app
+        - Pasted a link
+        - Search/results
+    validations:
+      required: true
   - type: textarea
-    id: details
+    id: issue
     attributes:
-      label: Technical details
-      description: From the error sheet → "Technical details" → "Copy details".
+      label: What happens?
+      description: Describe the failure without posting private or personal URLs.
+    validations:
+      required: true
+  - type: textarea
+    id: technical
+    attributes:
+      label: Non-sensitive technical details
+      description: Remove tokens, cookies, personal URLs, titles, and private media information before sharing.
       render: text
-    validations: { required: true }
