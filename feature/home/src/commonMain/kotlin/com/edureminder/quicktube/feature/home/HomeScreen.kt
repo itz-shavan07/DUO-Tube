@@ -118,7 +118,7 @@ class HomeActions(
 @Composable
 fun HomeScreen(actions: HomeActions, modifier: Modifier = Modifier) {
     val vm = koinViewModel<HomeViewModel>()
-    val pager = rememberPagerState { tabs.size }
+    val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
     val sheet = koinInject<DownloadSheetController>()
 
