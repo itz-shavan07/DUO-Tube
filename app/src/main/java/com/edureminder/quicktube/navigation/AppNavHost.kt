@@ -101,6 +101,8 @@ import org.koin.compose.koinInject
 
 private val tabs = listOf(
     NavTab(HomeRoute, "Download", QtIcons.Download, QtIcons.Download),
+    NavTab(HomeRoute, "YouTube", QtIcons.YouTube, QtIcons.YouTube),
+    NavTab(HomeRoute, "Music", QtIcons.MusicNote, QtIcons.MusicNote),
     NavTab(StatusSaverRoute, "Status", QtIcons.Downloading, QtIcons.Downloading),
     NavTab(LibraryRoute, "Play", QtIcons.PlayCircleOutline, QtIcons.PlayCircle),
     NavTab(GalleryRoute, "Gallery", QtIcons.Gallery, QtIcons.GalleryFilled),
@@ -170,12 +172,20 @@ fun AppNavHost(nav: NavHostController) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val widthClass = com.edureminder.quicktube.core.ui.WidthClass.of(maxWidth)
     val rail = widthClass.isWide && onTab && !barHidden.value
-    val selectedTab = tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.route::class) } == true }
+    val homeTab by com.edureminder.quicktube.core.navigation.HomeTabs.selected.collectAsStateWithLifecycle()
+    val selectedTab = if (dest?.hasRoute(HomeRoute::class) == true) homeTab.coerceIn(0, 2) else tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.route::class) } == true }.let { if (it >= 0 && it < 1) it else if (it >= 0) it + 2 else it }
     val selectTab = { i: Int ->
-        nav.navigate(tabs[i].route) {
+        if (i == 1 || i == 2) {
+            if (dest?.hasRoute(HomeRoute::class) != true) nav.navigate(HomeRoute) { launchSingleTop = true }
+            com.edureminder.quicktube.core.navigation.HomeTabs.show(i)
+        } else {
+            val routeIndex = if (i > 2) i - 2 else i
+            com.edureminder.quicktube.core.navigation.HomeTabs.show(0)
+            nav.navigate(tabs[routeIndex].route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
+        }
         }
     }
     CompositionLocalProvider(com.edureminder.quicktube.core.ui.LocalWidthClass provides widthClass) {
@@ -435,7 +445,7 @@ fun AppNavHost(nav: NavHostController) {
                 if (galleryId != null) GalleryPlayerActivity.start(context, galleryId) else nav.navigate(PlayerRoute) { launchSingleTop = true }
             })
             if (onTab && !barHidden.value && !rail) {
-                FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(1 to activeCount))
+                FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(3 to activeCount))
             } else if (miniVisible) Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
     }
