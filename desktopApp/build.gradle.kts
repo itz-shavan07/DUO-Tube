@@ -79,7 +79,7 @@ compose.desktop {
             // found at run time through the "compose.application.resources.dir" property (see core:common Tools).
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             targetFormats(TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg)
-            packageName = "QuickTube"
+            packageName = "DUO Tube"
             packageVersion = appVersion
             description = "Download and watch videos and music from YouTube and 1800+ sites"
             vendor = "edureminder"
@@ -87,7 +87,7 @@ compose.desktop {
             licenseFile.set(rootProject.file("LICENSE"))
             modules("java.sql", "java.naming", "java.prefs", "java.net.http", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
             linux {
-                packageName = "quicktube"
+                packageName = "duo-tube"
                 iconFile.set(project.file("icons/quicktube.png"))
                 menuGroup = "AudioVideo"
                 appCategory = "Video"
@@ -96,7 +96,7 @@ compose.desktop {
             }
             windows {
                 iconFile.set(project.file("icons/quicktube.ico"))
-                menuGroup = "QuickTube"
+                menuGroup = "DUO Tube"
                 perUserInstall = true
                 shortcut = true
                 dirChooser = true
