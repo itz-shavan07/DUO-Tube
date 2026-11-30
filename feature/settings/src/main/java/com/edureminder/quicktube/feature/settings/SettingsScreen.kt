@@ -72,6 +72,7 @@ fun SettingsScreen(actions: SettingsActions) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var updateStatus by remember { mutableStateOf("Tap to check for updates") }
     var checkingUpdate by remember { mutableStateOf(false) }
+    var availableReleaseUrl by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().readableWidth().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarHeight.current)) {
         item {
             Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 6.dp))
@@ -132,15 +133,19 @@ fun SettingsScreen(actions: SettingsActions) {
                 }
                 RowDivider()
                 NavRow(QtIcons.Refresh, "Check for updates", updateStatus, tint = Teal) {
-                    if (!checkingUpdate) {
+                    val updateUrl = availableReleaseUrl
+                    if (updateUrl != null) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl))) }
+                    } else if (!checkingUpdate) {
                         checkingUpdate = true
                         updateStatus = "Checking GitHub releases…"
                         scope.launch {
                             try {
                                 val release = fetchLatestStableRelease()
+                                availableReleaseUrl = null
                                 updateStatus = if (release == null) "No stable release found" else when (compareVersions(appVersion(context), release.tag)) {
                                     null -> "Latest stable: ${release.tag}"
-                                    -1 -> "Update available: ${release.tag}"
+                                    -1 -> { availableReleaseUrl = release.url; "Update available: ${release.tag} · Tap to open" }
                                     else -> "You're up to date · ${release.tag}"
                                 }
                             } catch (_: Exception) {
