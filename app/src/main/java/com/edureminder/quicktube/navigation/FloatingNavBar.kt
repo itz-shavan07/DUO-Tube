@@ -56,7 +56,7 @@ import kotlin.math.roundToInt
 data class NavTab(val route: Any, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 /** How much wider the selected slot is than the others (1 + this, in slot weights). */
-private const val Grow = 1.7f
+private const val Grow = 1.25f
 
 /**
  * Floating dock: a dark capsule in both themes with icon-only tabs; the selected tab grows into a gradient pill that
@@ -178,8 +178,8 @@ private fun Slot(
     val muted = if (LocalQtExtras.current.isDark) Color.White.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurfaceVariant
     Layout(
         content = {
-            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                Icon(tab.icon, null, tint = muted, modifier = Modifier.size(24.dp).graphicsLayer { alpha = 1f - progress().coerceIn(0f, 1f) })
+            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                Icon(tab.icon, null, tint = muted, modifier = Modifier.size(21.dp).graphicsLayer { alpha = 1f - progress().coerceIn(0f, 1f) })
                 Icon(tab.selectedIcon, null, tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer { alpha = progress().coerceIn(0f, 1f) })
                 if (badge > 0) Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-9).dp).size(18.dp).clip(CircleShape)
@@ -189,7 +189,7 @@ private fun Slot(
             }
             Text(
                 tab.label, color = Color.White, maxLines = 1, softWrap = false,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 16.sp, letterSpacing = 0.1.sp),
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 0.1.sp),
                 fontWeight = FontWeight.Bold,
             )
         },
@@ -206,7 +206,7 @@ private fun Slot(
         val icon = iconM.measure(Constraints())
         val label = labelM.measure(Constraints())
         val e = progress().coerceIn(0f, 1f)
-        val gap = 8.dp.roundToPx()
+        val gap = 4.dp.roundToPx()
         // The icon+label group stays centred while the label slides in beside the icon.
         val groupW = icon.width + e * (gap + label.width)
         val x = ((c.maxWidth - groupW) / 2f).roundToInt()

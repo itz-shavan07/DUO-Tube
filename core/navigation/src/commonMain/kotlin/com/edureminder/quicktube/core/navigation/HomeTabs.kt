@@ -8,10 +8,13 @@ object HomeTabs {
     const val YOUTUBE = 1
 
     private val _request = MutableStateFlow<Int?>(null)
+    private val _selected = MutableStateFlow(0)
+    val selected: StateFlow<Int> = _selected
     /** The tab to show next; Home clears it once shown. */
     val request: StateFlow<Int?> = _request
 
-    fun show(tab: Int) { _request.value = tab }
+    fun show(tab: Int) { _selected.value = tab; _request.value = tab }
+    fun select(tab: Int) { _selected.value = tab }
     fun consumed() { _request.value = null }
 
     private val _search = MutableStateFlow<Pair<String, com.edureminder.quicktube.core.model.SearchFilter?>?>(null)
