@@ -1,33 +1,27 @@
-# DUO-Tube Branding & QA Log
+# DUO Tube branding and QA record
 
-## Iteration 2 — UI, privacy, and security
+This file is a dated record of project-specific branding and quality-check milestones. It is not a substitute for the current CI run, release notes, or a device test report.
 
-- DUO branding and vector splash/welcome artwork retained.
-- Quick website suggestions are limited to YouTube, Instagram, and Facebook.
-- Status Saver is reachable through bottom navigation and opens directly.
-- About/search branding updated; Quick Apps/Games promotional flow removed.
-- In-app updater/APK installation flow and install permission removed.
-- Analytics/crash telemetry SDKs and unused games Remote Config fetch removed.
-- Voice-search permission is requested only when voice search is invoked; speech results fill the query without auto-submit.
-- WebView Safe Browsing enabled; mixed content is blocked on HTTPS pages; SSL errors are cancelled.
-- URL/content filtering is applied across browser, search, share, download-sheet, and bulk routes. It cannot classify all images/videos hosted on allowed sites.
+## Branding and privacy/security refinements
 
-### Validation
+- DUO identity and vector welcome/splash artwork are retained.
+- Website suggestions were limited to the configured supported destinations.
+- Status Saver is accessible from the app navigation.
+- About/search identity was updated; the Quick Apps/Games promotional flow was removed.
+- In-app APK installation/update permission and flow were removed; the About screen links to official releases.
+- Analytics/crash-reporting SDKs and the unused games Remote Config fetch were removed.
+- Voice-search permission is requested only when voice search is invoked.
+- WebView Safe Browsing and HTTPS mixed-content protections are enabled; SSL errors are cancelled.
+- Filtering is applied to supported user-directed routes. Filters cannot classify every item hosted by every allowed website.
 
-- Commit 6cefe7c9: CI and APK build passed.
-- Later iterations exposed test/build failures. Fixes were committed, but latest tests are pending or logs unavailable.
-- Latest main SHA: 3e2c7688d7b4692589bd3dc9b13e164aed300c2c. No latest QA APK has been verified.
+## QA evidence
 
-### Remaining
+Use workflow run pages and the exact commit SHA for authoritative validation. Historical notes may describe earlier baselines and must not be treated as evidence for the current commit.
 
-- Review cleartext HTTP support, JavaScript bridges, and exported MediaSession access.
-- Device QA: voice recognition, permission denial/grant, Status Saver, downloads, browser, PiP, and UI.
+- CI: [GitHub Actions](../.github/workflows/ci.yml)
+- QA APK: [Build QA APK workflow](../.github/workflows/build-qa-apk.yml)
+- Release: [Release workflow](../.github/workflows/release.yml)
 
+## Device QA still matters
 
-## Iteration 3 — Install conflict and signing stability (2026-11-28)
-
-- Reproduced the reported installer message conceptually from the package/signing workflow: debug APKs were built under the production package ID and can be signed by runner-local debug certificates that change between CI runs. A debug APK cannot update a release-signed installation.
-- Main and manual QA workflows now build the optimized `qa` variant with package suffix `.qa`, restore a dedicated cached debug key, serialize builds, and verify APK signature plus package ID.
-- Verified certificate SHA-256: `491877412845f1874c2003b9ebc0db3895859d0c95f1421a36be3344efc99862`. Workflow commits pin this fingerprint to fail if signing-key cache is lost or rotated.
-- QA run 46146198322 on commit 7534fc1d passed build, signature/package verification, unit tests, and artifact upload. Artifact ID 15263584207 (ZIP SHA-256 `6833c32b3ad93a2d33dc7676eb2d7cc76a59fb2467219a92f4453c582d5df362`) contains arm64, arm32, and universal QA APKs. ZIP integrity passed after download.
-- The fingerprint-pinning commits and the progress-document update are awaiting validation on the newest main SHA. Device installation/update testing is still required.
+Automated builds do not replace testing on real devices. Test permissions, voice recognition, Status Saver, browser, media library, downloads, playback/background behavior, PiP, rotation, storage edge cases, and update/install compatibility on supported devices.
