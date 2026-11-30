@@ -266,6 +266,10 @@ fun AboutScreen(onBack: () -> Unit) {
                                     updateStatus = "No published stable release found"
                                 } else {
                                     releaseUrl = release.url
+                                    if (compareVersions(installedVersion, release.tag) == -1) {
+                                        availableRelease = release
+                                        showUpdateDialog = true
+                                    }
                                     updateStatus = when (compareVersions(installedVersion, release.tag)) {
                                         null -> "Latest stable: ${release.tag} · version comparison unavailable"
                                         -1 -> "Update available: ${release.tag}"
