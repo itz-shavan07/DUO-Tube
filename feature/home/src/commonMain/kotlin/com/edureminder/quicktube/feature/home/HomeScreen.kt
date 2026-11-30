@@ -114,7 +114,6 @@ class HomeActions(
     val openLocalPlaylist: (Long) -> Unit = {},
 )
 
-private val tabs = listOf("Search", "YouTube", "Music")
 
 @Composable
 fun HomeScreen(actions: HomeActions, modifier: Modifier = Modifier) {
@@ -137,11 +136,8 @@ fun HomeScreen(actions: HomeActions, modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize()) {
-        com.edureminder.quicktube.core.ui.MaxWidth(640.dp) {
-            HomeTabs(pager.currentPage + pager.currentPageOffsetFraction) { i -> scope.launch { pager.animateScrollToPage(i) } }
-        }
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0) { page ->
+    LaunchedEffect(pager.currentPage) { com.edureminder.quicktube.core.navigation.HomeTabs.select(pager.currentPage) }
+    HorizontalPager(pager, modifier.fillMaxSize(), beyondViewportPageCount = 0) { page ->
             when (page) {
                 0 -> DiscoverTab(vm, actions, onDownload = sheet::open, onSeeTrending = { scope.launch { pager.animateScrollToPage(1) } }, onSeeMusic = { scope.launch { pager.animateScrollToPage(2) } })
                 1 -> YouTubeTab(actions, onDownload = sheet::open, feedChips = { FeedChips(vm) }) { top -> FeedList(vm, actions, onDownload = sheet::open, top = top) }
@@ -149,10 +145,10 @@ fun HomeScreen(actions: HomeActions, modifier: Modifier = Modifier) {
                 else -> Box(Modifier.fillMaxSize())
             }
         }
-    }
 }
 
-/** Text tabs with a gradient pill indicator that glides between them while swiping. */
+/* Removed the old top Search/YouTube/Music tab row; Home pager is now controlled by the bottom dock. */
+/*
 @Composable
 private fun HomeTabs(position: Float, onSelect: (Int) -> Unit) {
     val brand = LocalQtExtras.current.brand
@@ -190,6 +186,7 @@ private fun HomeTabs(position: Float, onSelect: (Int) -> Unit) {
         )
     }
 }
+*/
 
 @Composable
 private fun DiscoverTab(
