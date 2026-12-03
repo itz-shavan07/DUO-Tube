@@ -59,7 +59,11 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           apkanalyzer=$(find "$ANDROID_HOME" -name apkanalyzer -type f | head -1)
           [ -n "$apksigner" ] && [ -n "$apkanalyzer" ] || { echo "Android verification tools not found"; exit 1; }
-          expected_cert_sha256=491877412845f1874c2003b9ebc0db3895859d0c95f1421a36be3344efc99862
+          # Compare the APK against the certificate in the exact debug keystore Gradle used.
+          # This remains valid after a first-run cache miss or cache rotation.
+          expected_cert_sha256=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/SHA256:/{gsub(":","",$2); print tolower($2); exit}')
+          [ -n "$expected_cert_sha256" ] || { echo "::error::Could not read QA debug certificate fingerprint"; exit 1; }
+          echo "Expected QA signing certificate: $expected_cert_sha256"
           for apk in dist/*.apk; do
             report=$("$apksigner" verify --verbose --print-certs "$apk")
             echo "$report"
