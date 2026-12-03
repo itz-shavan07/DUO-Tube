@@ -1,10 +1,11 @@
 name: Release
 
-# Build signed APKs from both the stable main branch and the YouTube-only branch.
-# Public GitHub Releases remain opt-in through workflow_dispatch.
+# One-time publication of the already approved DUO v1.0.64 build.
 on:
   push:
-    branches: [main, duo-youtube]
+    branches: [duo-youtube]
+    paths:
+      - .github/workflows/release.yml
   workflow_dispatch:
     inputs:
       publish_release:
@@ -15,15 +16,15 @@ on:
 
 concurrency:
   group: release-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/duo-youtube'
-    name: Build & publish (${{ github.ref_name }})
+    if: github.ref == 'refs/heads/duo-youtube'
+    name: Build & publish DUO v1.0.64
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
@@ -39,15 +40,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Work out the version
+      - name: Set approved v1.0.64 version
         id: version
         run: |
-          set -euo pipefail
-          base=$(grep -E '^appVersionBase=' gradle.properties | cut -d= -f2)
-          code=${{ github.run_number }}
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "name=$base.$code" >> "$GITHUB_OUTPUT"
-          echo "Releasing $base.$code (versionCode $code) from ${GITHUB_REF_NAME}"
+          echo "code=64" >> "$GITHUB_OUTPUT"
+          echo "name=1.0.64" >> "$GITHUB_OUTPUT"
 
       - name: Restore and validate release signing key and Firebase config
         env:
@@ -94,72 +91,35 @@ jobs:
           mkdir -p dist
           for abi in arm64-v8a armeabi-v7a universal; do
             src="$dir/app-$abi-release.apk"
-            [ -f "$src" ] || { echo "::error::$src not found (an unsigned build would end in -unsigned.apk)"; exit 1; }
-            if ! report=$("$apksigner" verify --verbose --print-certs "$src" 2>&1); then
-              echo "$report"; echo "::error::$src signature verification failed"; exit 1
-            fi
+            [ -f "$src" ] || { echo "::error::$src not found"; exit 1; }
+            report=$("$apksigner" verify --verbose --print-certs "$src" 2>&1)
             digest=$(echo "$report" | grep -m1 -oE "certificate SHA-256 digest: [0-9a-f]{64}" | awk '{print $NF}')
-            echo "$abi signed with certificate SHA-256: ${digest:-none}"
-            if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
-              echo "$report"; echo "::error::$src is not signed with the DUO release key"; exit 1
-            fi
-            if ! v1=$("$apksigner" verify --verbose --min-sdk-version 23 "$src" 2>&1) || ! echo "$v1" | grep -q "v1 scheme (JAR signing): true"; then
-              echo "$v1"; echo "::error::$src has no valid v1 (JAR) signature"; exit 1
-            fi
-            if [ "$abi" = universal ]; then out="DUO-v${{ steps.version.outputs.name }}.apk"
-            else out="DUO-v${{ steps.version.outputs.name }}-$abi.apk"; fi
+            [ "$digest" = "$EXPECTED_CERT_SHA256" ] || { echo "$report"; echo "::error::Release certificate mismatch"; exit 1; }
+            v1=$("$apksigner" verify --verbose --min-sdk-version 23 "$src" 2>&1)
+            echo "$v1" | grep -q "v1 scheme (JAR signing): true" || { echo "$v1"; echo "::error::Missing v1 signature"; exit 1; }
+            if [ "$abi" = universal ]; then out="DUO-v1.0.64.apk"; else out="DUO-v1.0.64-$abi.apk"; fi
             cp "$src" "dist/$out"
             (cd dist && sha256sum "$out" > "$out.sha256")
           done
-          ls -la dist
+          ls -lh dist
 
-      - name: Upload signed APKs for QA
-        if: ${{ github.event.repository.private }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: duo-signed-apks-${{ github.ref_name }}
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Publish GitHub Release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release == true }}
+      - name: Publish public GitHub Release
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="v${{ steps.version.outputs.name }}"
-          universal="dist/DUO-$tag.apk"
-          prev=$(gh release list --exclude-pre-releases --limit 50 --json tagName -q '[.[].tagName | select(startswith("v"))][0] // empty' 2>/dev/null || true)
-          args=(--target "${{ github.sha }}" --title "DUO $tag" --generate-notes)
-          [ -n "$prev" ] && args+=(--notes-start-tag "$prev")
-          gh release create "$tag" dist/*-arm64-v8a.apk* dist/*-armeabi-v7a.apk* --draft "${args[@]}"
-          gh release upload "$tag" "$universal"
-          gh release upload "$tag" "$universal.sha256"
-          gh release edit "$tag" --draft=false --latest
+          tag="v1.0.64"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists; refusing to overwrite"
+            exit 1
+          fi
+          gh release create "$tag" dist/DUO-v1.0.64-arm64-v8a.apk dist/DUO-v1.0.64-armeabi-v7a.apk dist/DUO-v1.0.64.apk dist/*.sha256 \
+            --target "${{ github.sha }}" \
+            --title "DUO v1.0.64" \
+            --generate-notes \
+            --latest
 
       - name: Clean up secrets
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks" app/google-services.json
-
-  sync-production:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    name: Keep production synchronized with main
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout main
-        uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-      - name: Sync production branch when histories allow a fast-forward
-        run: |
-          set -euo pipefail
-          git fetch origin production
-          if git merge-base --is-ancestor origin/production main; then
-            git push origin main:production
-          else
-            echo "::notice::production has independent commits; skipping automatic sync to preserve that branch"
-          fi
