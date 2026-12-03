@@ -10,3 +10,10 @@ val homeModule = module {
     viewModel { BulkViewModel(get(), get(), get()) }
     viewModel { p -> BulkJobViewModel(p.get(), get(), get()) }
 }
+
+
+/** Android YouTube edition: register only the YouTube feed and its in-tab search. */
+val youtubeHomeModule = module {
+    viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
+    viewModel { YouTubeSearchViewModel(get(), get()) }
+}

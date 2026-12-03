@@ -1,10 +1,10 @@
 name: Release
 
-# Main is the source of truth. Pushes to main build signed APK artifacts; production
-# is kept in sync automatically. Public Releases are manually published from main.
+# Build signed APKs from both the stable main branch and the YouTube-only branch.
+# Public GitHub Releases remain opt-in through workflow_dispatch.
 on:
   push:
-    branches: [main]
+    branches: [main, duo-youtube]
   workflow_dispatch:
     inputs:
       publish_release:
@@ -14,7 +14,7 @@ on:
         default: false
 
 concurrency:
-  group: release
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -22,8 +22,8 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
-    name: Build & publish
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/duo-youtube'
+    name: Build & publish (${{ github.ref_name }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
@@ -47,7 +47,7 @@ jobs:
           code=${{ github.run_number }}
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "name=$base.$code" >> "$GITHUB_OUTPUT"
-          echo "Releasing $base.$code (versionCode $code)"
+          echo "Releasing $base.$code (versionCode $code) from ${GITHUB_REF_NAME}"
 
       - name: Restore and validate release signing key and Firebase config
         env:
@@ -89,27 +89,20 @@ jobs:
           set -euo pipefail
           dir=app/build/outputs/apk/release
           ls -la "$dir"
-          # Newest build-tools that actually ships apksigner.
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
           [ -n "$apksigner" ] || { echo "::error::apksigner not found in $ANDROID_HOME/build-tools"; exit 1; }
-          echo "Using $apksigner"
           mkdir -p dist
-          # One APK per CPU type plus a universal one (same version code; the in-app updater picks by CPU).
           for abi in arm64-v8a armeabi-v7a universal; do
             src="$dir/app-$abi-release.apk"
             [ -f "$src" ] || { echo "::error::$src not found (an unsigned build would end in -unsigned.apk)"; exit 1; }
             if ! report=$("$apksigner" verify --verbose --print-certs "$src" 2>&1); then
               echo "$report"; echo "::error::$src signature verification failed"; exit 1
             fi
-            # Output differs between build-tools versions ("Signer #1 certificate …" vs "V2 Signer: certificate …").
             digest=$(echo "$report" | grep -m1 -oE "certificate SHA-256 digest: [0-9a-f]{64}" | awk '{print $NF}')
             echo "$abi signed with certificate SHA-256: ${digest:-none}"
-            # Fingerprint of the DUO release key (public; not a secret). Anything else is refused.
             if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
               echo "$report"; echo "::error::$src is not signed with the DUO release key"; exit 1
             fi
-            # Some phones' installers (vivo…) refuse an APK without the v1 JAR signature: "missing the developer certificate".
-            # (apksigner skips v1 for minSdk 24+, so check as if for Android 6, like those installers do.)
             if ! v1=$("$apksigner" verify --verbose --min-sdk-version 23 "$src" 2>&1) || ! echo "$v1" | grep -q "v1 scheme (JAR signing): true"; then
               echo "$v1"; echo "::error::$src has no valid v1 (JAR) signature"; exit 1
             fi
@@ -123,7 +116,7 @@ jobs:
       - name: Upload signed APKs for QA
         uses: actions/upload-artifact@v7
         with:
-          name: duo-signed-apks
+          name: duo-signed-apks-${{ github.ref_name }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
@@ -136,12 +129,9 @@ jobs:
           set -euo pipefail
           tag="v${{ steps.version.outputs.name }}"
           universal="dist/DUO-$tag.apk"
-          # The previous Android release: skip prereleases (the video decoder pack) and desktop-v* releases.
           prev=$(gh release list --exclude-pre-releases --limit 50 --json tagName -q '[.[].tagName | select(startswith("v"))][0] // empty' 2>/dev/null || true)
           args=(--target "${{ github.sha }}" --title "DUO $tag" --generate-notes)
           [ -n "$prev" ] && args+=(--notes-start-tag "$prev")
-          # Built as a draft (invisible to apps), universal APK uploaded last, one file at a time: versions up to
-          # 1.0.3 take the last .apk / .apk.sha256 asset. Published only once everything is there.
           gh release create "$tag" dist/*-arm64-v8a.apk* dist/*-armeabi-v7a.apk* --draft "${args[@]}"
           gh release upload "$tag" "$universal"
           gh release upload "$tag" "$universal.sha256"
