@@ -40,6 +40,7 @@ class ForYouFeed(
     private val media: MediaRepository,
     private val history: PlaybackHistoryRepository,
     private val subscriptions: SubscriptionRepository,
+    private val settings: SettingsRepository? = null,
 ) {
     /** What's left to load for "more": further searches, then trending pages. */
     private class More(val tasks: List<suspend () -> Page<MediaItem>>, val trending: Any?, val watched: Set<String>, val seen: Set<String>)
@@ -47,12 +48,17 @@ class ForYouFeed(
     suspend fun load(category: FeedCategory, page: Any? = null): Page<MediaItem> {
         val more = page as? More
         if (more != null) return loadMore(more)
+        val shortsEnabled = settings?.current()?.shortsEnabled ?: false
+        if (category == FeedCategory.SHORTS && !shortsEnabled) return Page(emptyList())
         if (category.query != null) return topicPage(category, page)
-        if (category == FeedCategory.SUBSCRIPTIONS) return Page(subscriptions.feed())
+        if (category == FeedCategory.SUBSCRIPTIONS) return Page(subscriptions.feed().filter { shortsEnabled || !it.isShort })
         val entries = runCatching { history.all() }.getOrDefault(emptyList()).filter { Urls.youtubeVideoId(it.pageUrl) != null }
         // Channels followed here count too: a few of them each time, so the feed changes.
         val followed = runCatching { subscriptions.all() }.getOrDefault(emptyList()).shuffled().take(SUBSCRIBED).map { it.url }
-        if (entries.isEmpty() && followed.isEmpty()) return media.trending()
+        if (entries.isEmpty() && followed.isEmpty()) {
+            val trending = media.trending()
+            return Page(trending.items.filter { shortsEnabled || !it.isShort }, trending.nextPage)
+        }
         val watched = entries.filter { it.progress > WATCHED }.mapNotNull { Urls.youtubeVideoId(it.pageUrl) }.toSet()
         val seeds = seeds(entries, System.currentTimeMillis())
         return coroutineScope {
@@ -84,7 +90,7 @@ class ForYouFeed(
             return Page(items, More(m.tasks.drop(2), m.trending, m.watched, m.seen + items.map { key(it) }))
         }
         val p = media.trending(m.trending.takeUnless { it === TRENDING_START })
-        val items = p.items.filter { key(it) !in m.seen && key(it) !in m.watched }
+        val items = p.items.filter { !it.isShort && key(it) !in m.seen && key(it) !in m.watched }
         return Page(items, p.nextPage?.let { More(emptyList(), it, m.watched, m.seen + items.map { i -> key(i) }) })
     }
 
