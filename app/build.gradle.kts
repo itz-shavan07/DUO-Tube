@@ -15,6 +15,15 @@ android {
     namespace = "com.edureminder.quicktube"
 
     signingConfigs {
+        // QA builds always use the stable local debug keystore created by the QA workflow.
+        create("qaDebug") {
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            enableV1Signing = true
+            enableV2Signing = true
+        }
         val storePath = secret("RELEASE_KEYSTORE_PATH")
         if (storePath != null && file(storePath).exists()) {
             create("release") {
@@ -52,7 +61,7 @@ android {
         // Release code signed with the debug key, for testing real performance on a device.
         create("qa") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("qaDebug")
             matchingFallbacks += "release"
             applicationIdSuffix = ".qa"
         }
