@@ -53,8 +53,6 @@ class QuickTubeApplication : Application(), SingletonImageLoader.Factory {
                 get<com.edureminder.quicktube.core.data.SubscriptionRepository>().subscriptions.map { it.isNotEmpty() },
             ) { on, any -> on && any }.distinctUntilChanged().collect { com.edureminder.quicktube.work.NewVideosJob.schedule(this@QuickTubeApplication, it) }
         }
-        // Bulk downloads left unfinished when the app was closed carry on.
-        appScope.launch { get<com.edureminder.quicktube.core.downloadsheet.BulkDownloader>() }
         appScope.launch {
             // Initialize the bundled engine only. No automatic engine-update request.
             get<YtDlpExtractor>().init()

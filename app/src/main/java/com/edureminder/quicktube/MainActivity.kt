@@ -43,7 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.edureminder.quicktube.core.common.Permissions
 import com.edureminder.quicktube.core.common.Urls
-import com.edureminder.quicktube.core.common.AdultContentFilter
+import com.edureminder.quicktube.core.common.Platform
 import com.edureminder.quicktube.core.data.SettingsRepository
 import com.edureminder.quicktube.core.downloadsheet.DownloadSheetController
 import com.edureminder.quicktube.core.media.PlayerController
@@ -130,27 +130,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent, navigate: (Any) -> Unit) {
-        // Several links shared at once (or "Bulk download" from a share): the bulk screen with them filled in.
+        // Bulk/foreign-site links are intentionally unsupported in the YouTube-only edition.
         intent.getStringExtra(EXTRA_BULK)?.let { text ->
-            val links = Urls.extractUrls(text)
-            if (links.isEmpty()) {
-                navigate(com.edureminder.quicktube.core.navigation.BulkRoute(text))
-            } else {
-                val safe = links.filterNot(AdultContentFilter::isBlockedUrlOrText)
-                if (safe.isEmpty()) {
-                    Toast.makeText(this, AdultContentFilter.BLOCKED_MESSAGE, Toast.LENGTH_LONG).show()
-                } else {
-                    if (safe.size < links.size) Toast.makeText(this, "Some links were blocked by DUO Safe Browsing", Toast.LENGTH_SHORT).show()
-                    navigate(com.edureminder.quicktube.core.navigation.BulkRoute(safe.joinToString("\n")))
-                }
-            }
+            val links = Urls.extractUrls(text).filter { Urls.platformOf(it) == Platform.YOUTUBE }
+            if (links.size == 1) navigate(router.routeForPasted(links.single()))
+            else Toast.makeText(this, "DUO Tube accepts one YouTube link at a time", Toast.LENGTH_LONG).show()
             return
         }
         intent.getStringExtra("open")?.let { open ->
             when {
                 open == "downloads" -> navigate(DownloadingRoute)
                 open == "player" -> navigate(PlayerRoute)
-                open.startsWith("play:") -> navigate(LibraryRoute)
+                open.startsWith("play:") -> navigate(DownloadingRoute)
             }
             return
         }
@@ -159,7 +150,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> Urls.extractUrl(intent.getStringExtra(Intent.EXTRA_TEXT))
             else -> null
         } ?: return
-        // Shared text or the share popup's fallback means "download this"; a tapped YouTube link just opens it.
+        // Shared YouTube links open the video page; downloads are started from the video's own controls.
         val pasted = intent.action == Intent.ACTION_SEND || intent.getBooleanExtra(EXTRA_SHOW_SHEET, false)
         navigate(if (pasted) router.routeForPasted(url) else router.routeFor(url))
     }

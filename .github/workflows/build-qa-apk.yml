@@ -1,6 +1,8 @@
 name: Build APK (QA)
 
 on:
+  push:
+    branches: [duo-youtube]
   workflow_dispatch:
 
 permissions:
@@ -81,7 +83,9 @@ jobs:
           done
           ls -lh dist
 
+      # Public-repository artifacts are downloadable by anyone. Upload only after the repository is private.
       - name: Upload installable QA APK artifact
+        if: ${{ github.event.repository.private }}
         uses: actions/upload-artifact@v7
         with:
           name: DUO-QA-APK

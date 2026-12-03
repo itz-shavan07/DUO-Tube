@@ -118,33 +118,19 @@ class HomeActions(
 @Composable
 fun HomeScreen(actions: HomeActions, modifier: Modifier = Modifier) {
     val vm = koinViewModel<HomeViewModel>()
-    val pager = rememberPagerState { 3 }
-    val scope = rememberCoroutineScope()
     val sheet = koinInject<DownloadSheetController>()
 
-    // Another screen asked for a tab (Sites → YouTube).
-    val requested by com.edureminder.quicktube.core.navigation.HomeTabs.request.collectAsStateWithLifecycle()
-    LaunchedEffect(requested) {
-        requested?.let { pager.scrollToPage(it); com.edureminder.quicktube.core.navigation.HomeTabs.consumed() }
-    }
+    // This edition has one content surface: YouTube. Keep its own search, feed, filters and history.
+    LaunchedEffect(Unit) { vm.ensureFeed() }
 
-    LaunchedEffect(pager.currentPage) {
-        when (pager.currentPage) {
-            // The Search page warms the YouTube tab only when it shows the trending row (Settings → Trending on home).
-            0 -> { if (vm.showTrending.value) vm.ensureFeed() }
-            1 -> vm.ensureFeed()
-        }
+    Box(modifier.fillMaxSize()) {
+        YouTubeTab(
+            actions = actions,
+            onDownload = sheet::open,
+            feedChips = { FeedChips(vm) },
+            feed = { top -> FeedList(vm, actions, onDownload = sheet::open, top = top) },
+        )
     }
-
-    LaunchedEffect(pager.currentPage) { com.edureminder.quicktube.core.navigation.HomeTabs.select(pager.currentPage) }
-    HorizontalPager(pager, modifier.fillMaxSize(), beyondViewportPageCount = 0) { page ->
-            when (page) {
-                0 -> DiscoverTab(vm, actions, onDownload = sheet::open, onSeeTrending = { scope.launch { pager.animateScrollToPage(1) } }, onSeeMusic = { scope.launch { pager.animateScrollToPage(2) } })
-                1 -> YouTubeTab(actions, onDownload = sheet::open, feedChips = { FeedChips(vm) }) { top -> FeedList(vm, actions, onDownload = sheet::open, top = top) }
-                2 -> MusicHome(actions, onDownload = sheet::open)
-                else -> Box(Modifier.fillMaxSize())
-            }
-        }
 }
 
 /* Removed the old top Search/YouTube/Music tab row; Home pager is now controlled by the bottom dock. */
