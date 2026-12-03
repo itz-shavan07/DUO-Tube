@@ -148,7 +148,9 @@ fun VideoScreen(
             Toast.makeText(context, if (saved) "Removed from Watch later" else "Saved to Watch later", Toast.LENGTH_SHORT).show()
         },
         PlayerOption(QtIcons.PlaylistAdd, "Save to playlist") { savePlaylist = true },
-        PlayerOption(QtIcons.Headphones, "Play in background") {
+        if (playback.audioOnly) PlayerOption(QtIcons.Videocam, "Return to video") {
+            vm.returnToVideo()
+        } else PlayerOption(QtIcons.Headphones, "Play in background") {
             vm.playInBackground()
             Toast.makeText(context, "Playing audio in background", Toast.LENGTH_SHORT).show()
         },

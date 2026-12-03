@@ -172,6 +172,12 @@ class VideoViewModel(
         if (st.current?.id == "web:" + d.item.url) player.setAudioOnly(true) else play(d, audioOnly = true)
     }
 
+    /** Restores the video track without reloading the stream or changing its current position. */
+    fun returnToVideo() {
+        backgroundMode = false
+        player.setAudioOnly(false)
+    }
+
     /** The quality the Auto choice is playing, e.g. "Auto (720p)". */
     fun autoLabel(): String {
         val d = (details.value as? LoadState.Success)?.data ?: return AUTO

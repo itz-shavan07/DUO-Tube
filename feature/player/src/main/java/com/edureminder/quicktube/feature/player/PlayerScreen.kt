@@ -171,7 +171,7 @@ fun PlayerScreen(onBack: () -> Unit, onPip: () -> Unit = {}) {
             ) {
                 val c = if (state.audioOnly) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
                 Icon(if (state.audioOnly) QtIcons.Videocam else QtIcons.Headphones, null, tint = c, modifier = Modifier.size(18.dp))
-                Text(if (state.audioOnly) "Watch" else "Listen", color = c, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+                Text(if (state.audioOnly) "Return to video" else "Listen", color = c, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -221,6 +221,13 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
                 Text(current.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 if (current.artist.isNotBlank()) Text(current.artist, maxLines = 1, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (current.isVideo && state.audioOnly) {
+                QtIconButton(
+                    QtIcons.Videocam, "Return to video", { controller.setAudioOnly(false) },
+                    tint = MaterialTheme.colorScheme.primary, container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    size = 40.dp, iconSize = 22.dp,
+                )
             }
             QtIconButton(
                 if (state.isPlaying) QtIcons.Pause else QtIcons.Play, "Play/Pause", controller::togglePlay,
