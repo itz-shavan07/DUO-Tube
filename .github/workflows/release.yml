@@ -15,14 +15,14 @@ on:
 
 concurrency:
   group: release-${{ github.ref_name }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/duo-youtube'
+    if: github.ref == 'refs/heads/main'
     name: Build & publish (${{ github.ref_name }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -114,6 +114,7 @@ jobs:
           ls -la dist
 
       - name: Upload signed APKs for QA
+        if: ${{ github.event.repository.private }}
         uses: actions/upload-artifact@v7
         with:
           name: duo-signed-apks-${{ github.ref_name }}
@@ -153,5 +154,12 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Sync production branch
-        run: git push origin main:production
+      - name: Sync production branch when histories allow a fast-forward
+        run: |
+          set -euo pipefail
+          git fetch origin production
+          if git merge-base --is-ancestor origin/production main; then
+            git push origin main:production
+          else
+            echo "::notice::production has independent commits; skipping automatic sync to preserve that branch"
+          fi
