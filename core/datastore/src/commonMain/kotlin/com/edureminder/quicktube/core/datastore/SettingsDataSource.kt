@@ -62,6 +62,7 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val autoPip = booleanPreferencesKey("auto_pip")
         val autoplayNext = booleanPreferencesKey("autoplay_next")
         val showTrending = booleanPreferencesKey("show_trending")
+        val shortsEnabled = booleanPreferencesKey("shorts_enabled")
         val captionStyle = stringPreferencesKey("caption_style")
         val dismissedClipboardUrl = stringPreferencesKey("dismissed_clipboard_url")
     }
@@ -121,6 +122,7 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.autoPip] = s.autoPip
             p[K.autoplayNext] = s.autoplayNext
             p[K.showTrending] = s.showTrending
+            p[K.shortsEnabled] = s.shortsEnabled
             p[K.captionStyle] = s.captionStyle.encode()
         }
     }
@@ -166,6 +168,7 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         autoPip = p[K.autoPip] ?: true,
         autoplayNext = p[K.autoplayNext] ?: true,
         showTrending = p[K.showTrending] ?: false,
+        shortsEnabled = p[K.shortsEnabled] ?: false,
         captionStyle = com.edureminder.quicktube.core.model.CaptionStyle.decode(p[K.captionStyle]),
     )
 }

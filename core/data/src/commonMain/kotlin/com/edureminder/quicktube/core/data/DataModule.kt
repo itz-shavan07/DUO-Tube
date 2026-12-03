@@ -15,6 +15,7 @@ val dataModule = module {
     single<SavedVideosRepository> { SavedVideosRepositoryImpl(get()) }
     single<LocalPlaylistRepository> { LocalPlaylistRepositoryImpl(get(), get()) }
     single<SubscriptionRepository> { SubscriptionRepositoryImpl(get(), get()) }
+    single<LikedVideosRepository> { LikedVideosRepositoryImpl(get()) }
     single { ForYouFeed(get(), get(), get()) }
     single { BackupManager(get(), get(), get(), get(), get(), get(), get(), get()) }
 }

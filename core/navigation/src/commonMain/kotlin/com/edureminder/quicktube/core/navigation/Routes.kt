@@ -18,6 +18,7 @@ import kotlinx.serialization.Serializable
 /** YouTube videos and songs watched in the app, with where each was left. */
 @Serializable data object WatchHistoryRoute
 @Serializable data object SubscriptionsRoute
+@Serializable data object LikedVideosRoute
 @Serializable data class BulkRoute(val text: String = "", val name: String = "")
 @Serializable data class LocalPlaylistsRoute(val music: Boolean)
 @Serializable data class LocalPlaylistRoute(val id: Long)

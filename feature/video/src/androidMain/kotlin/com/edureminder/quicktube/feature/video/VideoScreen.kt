@@ -106,6 +106,7 @@ fun VideoScreen(
     FullscreenEffect(fullscreen && !LocalPipMode.current)
     BackHandler(fullscreen) { fullscreen = false }
     val saved by vm.savedFlow.collectAsStateWithLifecycle()
+    val liked by vm.likedFlow.collectAsStateWithLifecycle()
     // SponsorBlock: a short note each time a sponsor / intro / … part was skipped.
     LaunchedEffect(vm) { vm.skipped.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
     if (details is LoadState.Success) AutoPipEffect(vm.player, playback)
@@ -146,6 +147,9 @@ fun VideoScreen(
         PlayerOption(if (saved) QtIcons.Bookmark else QtIcons.BookmarkBorder, if (saved) "Saved to Watch later" else "Watch later", saved) {
             vm.toggleSaved()
             Toast.makeText(context, if (saved) "Removed from Watch later" else "Saved to Watch later", Toast.LENGTH_SHORT).show()
+        },
+        PlayerOption(QtIcons.ThumbUp, if (liked) "Unlike this video" else "Like this video", liked) {
+            vm.toggleLike()
         },
         PlayerOption(QtIcons.PlaylistAdd, "Save to playlist") { savePlaylist = true },
         if (playback.audioOnly) PlayerOption(QtIcons.Videocam, "Return to video") {
@@ -216,10 +220,15 @@ fun VideoScreen(
                                 "Download", { sheet.open(v.item.url, v.item) }, Modifier.weight(1f), icon = QtIcons.Download,
                                 enabled = !v.item.isLive,
                             )
+                            QtIconButton(QtIcons.ThumbUp, if (liked) "Unlike" else "Like", {
+                                vm.toggleLike()
+                                Toast.makeText(context, if (liked) "Removed from Liked videos" else "Added to Liked videos", Toast.LENGTH_SHORT).show()
+                            }, container = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(start = 8.dp),
+                                tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             QtIconButton(if (saved) QtIcons.Bookmark else QtIcons.BookmarkBorder, "Watch later", {
                                 vm.toggleSaved()
                                 Toast.makeText(context, if (saved) "Removed from Watch later" else "Saved to Watch later", Toast.LENGTH_SHORT).show()
-                            }, container = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(start = 12.dp),
+                            }, container = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(start = 8.dp),
                                 tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             // Background play stays in the player's options; this place is for local playlists.
                             QtIconButton(QtIcons.PlaylistAdd, "Save to playlist", { savePlaylist = true },

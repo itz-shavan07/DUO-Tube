@@ -40,9 +40,11 @@ import com.edureminder.quicktube.feature.settings.AboutScreen
 import com.edureminder.quicktube.feature.settings.PlayerSettingsScreen
 import com.edureminder.quicktube.feature.settings.ThemeSettingsScreen
 import com.edureminder.quicktube.feature.video.ListPageScreen
+import com.edureminder.quicktube.feature.video.LikedVideosScreen
 import com.edureminder.quicktube.feature.video.SubscriptionsScreen
 import com.edureminder.quicktube.feature.video.VideoScreen
 import com.edureminder.quicktube.feature.video.WatchHistoryScreen
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 private val youtubeEditionTabs = listOf(
@@ -160,6 +162,9 @@ fun YouTubeOnlyNavHost(nav: NavHostController) {
                 composable<SubscriptionsRoute> {
                     SubscriptionsScreen(nav::popBackStack, onOpen = ::openItem, onChannel = { nav.navigate(ChannelRoute(it)) })
                 }
+                composable<LikedVideosRoute> {
+                    LikedVideosScreen(nav::popBackStack, onOpen = ::openItem)
+                }
                 composable<LocalPlaylistsRoute> { entry ->
                     val route = entry.toRoute<LocalPlaylistsRoute>()
                     if (route.music) nav.popBackStack() else {
@@ -192,6 +197,7 @@ fun YouTubeOnlyNavHost(nav: NavHostController) {
                         onPlayer = { nav.navigate(PlayerSettingsRoute) },
                         onTheme = { nav.navigate(ThemeSettingsRoute) },
                         onAbout = { nav.navigate(AboutRoute) },
+                        onLikedVideos = { nav.navigate(LikedVideosRoute) },
                     )
                 }
                 composable<PlayerSettingsRoute> { PlayerSettingsScreen(nav::popBackStack) }
@@ -228,7 +234,11 @@ private fun YouTubeSettingsScreen(
     onPlayer: () -> Unit,
     onTheme: () -> Unit,
     onAbout: () -> Unit,
+    onLikedVideos: () -> Unit,
 ) {
+    val settingsRepo = koinInject<com.edureminder.quicktube.core.data.SettingsRepository>()
+    val appSettings by settingsRepo.settings.collectAsStateWithLifecycle(com.edureminder.quicktube.core.model.AppSettings())
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
@@ -239,6 +249,26 @@ private fun YouTubeSettingsScreen(
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                androidx.compose.material3.Text("YouTube Shorts", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                androidx.compose.material3.Text(
+                    "Show Shorts in the home feed and search filters",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = appSettings.shortsEnabled,
+                onCheckedChange = { enabled -> scope.launch { settingsRepo.update { it.copy(shortsEnabled = enabled) } } },
+            )
+        }
+        androidx.compose.material3.Button(onClick = onLikedVideos, modifier = Modifier.fillMaxWidth()) {
+            androidx.compose.material3.Text("Liked videos")
+        }
         androidx.compose.material3.Button(onClick = onPlayer, modifier = Modifier.fillMaxWidth()) {
             androidx.compose.material3.Text("Playback and background audio")
         }

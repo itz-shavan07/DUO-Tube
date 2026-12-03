@@ -468,9 +468,18 @@ private fun QuickSites(actions: HomeActions, onYouTube: () -> Unit) {
 @Composable
 private fun FeedChips(vm: HomeViewModel) {
     val category by vm.category.collectAsStateWithLifecycle()
-    // "For you" (made from what was watched here) or one subject, like YouTube's chips.
+    val settingsRepo = koinInject<com.edureminder.quicktube.core.data.SettingsRepository>()
+    val appSettings by settingsRepo.settings.collectAsStateWithLifecycle(com.edureminder.quicktube.core.model.AppSettings())
+    val categories = com.edureminder.quicktube.core.data.FeedCategory.entries.filter {
+        it != com.edureminder.quicktube.core.data.FeedCategory.SHORTS || appSettings.shortsEnabled
+    }
+    LaunchedEffect(appSettings.shortsEnabled, category) {
+        if (!appSettings.shortsEnabled && category == com.edureminder.quicktube.core.data.FeedCategory.SHORTS) {
+            vm.selectCategory(com.edureminder.quicktube.core.data.FeedCategory.FOR_YOU)
+        }
+    }
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(com.edureminder.quicktube.core.data.FeedCategory.entries, key = { it.name }) { c ->
+        items(categories, key = { it.name }) { c ->
             QtChip(c.label, c == category, { vm.selectCategory(c) })
         }
     }

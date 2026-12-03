@@ -198,3 +198,18 @@ interface SavedVideoDao {
     @Query("DELETE FROM saved_videos WHERE url IN (:urls)")
     suspend fun delete(urls: List<String>)
 }
+
+@Dao
+interface LikedVideoDao {
+    @Query("SELECT * FROM liked_videos ORDER BY likedAt DESC")
+    fun observe(): Flow<List<LikedVideoEntity>>
+
+    @Query("SELECT COUNT(*) > 0 FROM liked_videos WHERE url = :url")
+    fun isLiked(url: String): Flow<Boolean>
+
+    @Upsert
+    suspend fun upsert(entity: LikedVideoEntity)
+
+    @Query("DELETE FROM liked_videos WHERE url = :url")
+    suspend fun unlike(url: String)
+}

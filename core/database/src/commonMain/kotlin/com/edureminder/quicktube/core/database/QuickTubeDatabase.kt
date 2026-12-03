@@ -11,9 +11,9 @@ import org.koin.dsl.module
         DownloadEntity::class, SiteEntity::class, HistoryEntity::class, BookmarkEntity::class, SearchQueryEntity::class,
         DeletedHistoryEntity::class, PlayHistoryEntity::class, SavedVideoEntity::class,
         BulkJobEntity::class, BulkItemEntity::class, LocalPlaylistEntity::class, LocalPlaylistItemEntity::class,
-        SubscriptionEntity::class,
+        SubscriptionEntity::class, LikedVideoEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 @ConstructedBy(QuickTubeDatabaseConstructor::class)
@@ -29,6 +29,7 @@ abstract class QuickTubeDatabase : RoomDatabase() {
     abstract fun bulkDao(): BulkDao
     abstract fun localPlaylistDao(): LocalPlaylistDao
     abstract fun subscriptionDao(): SubscriptionDao
+    abstract fun likedVideoDao(): LikedVideoDao
 }
 
 /** Room's generated constructor for each platform. */
@@ -46,6 +47,7 @@ val databaseModule = module {
     single { get<QuickTubeDatabase>().bulkDao() }
     single { get<QuickTubeDatabase>().localPlaylistDao() }
     single { get<QuickTubeDatabase>().subscriptionDao() }
+    single { get<QuickTubeDatabase>().likedVideoDao() }
     single { get<QuickTubeDatabase>().siteDao() }
     single { get<QuickTubeDatabase>().historyDao() }
     single { get<QuickTubeDatabase>().bookmarkDao() }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.coroutineScope
 enum class FeedCategory(val label: String, val query: String?) {
     FOR_YOU("For you", null),
     SUBSCRIPTIONS("Subscriptions", null),
+    SHORTS("Shorts", "shorts"),
     MUSIC("Music", "new music video"),
     GAMING("Gaming", "gaming"),
     NEWS("News", "news today"),
@@ -89,6 +90,10 @@ class ForYouFeed(
 
     /** One subject: YouTube's search for it, videos only (no Shorts). */
     private suspend fun topicPage(category: FeedCategory, page: Any?): Page<MediaItem> {
+        if (category == FeedCategory.SHORTS) {
+            val p = media.search("shorts", SearchFilter.SHORTS, page)
+            return Page(p.items.filter { it.kind == ItemKind.VIDEO && it.isShort }, p.nextPage)
+        }
         val p = media.search(category.query!!, SearchFilter.VIDEOS, page)
         return Page(p.items.filter { it.kind == ItemKind.VIDEO && !it.isShort }, p.nextPage)
     }

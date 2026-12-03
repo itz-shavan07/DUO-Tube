@@ -68,6 +68,8 @@ data class AppSettings(
     val autoplayNext: Boolean = true,
     /** The "Trending now" row on the Download tab's home page (off unless turned on in Settings). */
     val showTrending: Boolean = false,
+    /** Makes the Shorts search filter and home-feed category available; disabled by default. */
+    val shortsEnabled: Boolean = false,
     val onboarded: Boolean = false,
     /** Crash reports + anonymous usage stats (official builds only). */
     val analyticsEnabled: Boolean = false,

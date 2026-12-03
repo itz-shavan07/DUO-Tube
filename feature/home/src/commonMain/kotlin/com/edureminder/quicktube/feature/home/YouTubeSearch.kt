@@ -67,6 +67,7 @@ import com.edureminder.quicktube.core.common.Format
 import com.edureminder.quicktube.core.data.MediaRepository
 import com.edureminder.quicktube.core.common.AdultContentFilter
 import com.edureminder.quicktube.core.data.SearchHistoryRepository
+import com.edureminder.quicktube.core.data.SettingsRepository
 import com.edureminder.quicktube.core.designsystem.LocalBottomBarHeight
 import com.edureminder.quicktube.core.designsystem.QtChip
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
@@ -111,6 +112,7 @@ data class YtSearchUi(
 class YouTubeSearchViewModel(
     private val media: MediaRepository,
     private val history: SearchHistoryRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     /** What is typed in the field (suggestions follow it). */
     val typed = MutableStateFlow("")
@@ -135,9 +137,15 @@ class YouTubeSearchViewModel(
         viewModelScope.launch { history.add(q) }
         _ui.value = YtSearchUi(query = q, filter = filter, loading = true)
         job = viewModelScope.launch {
-            runCatching { media.search(q, filter) }
-                .onSuccess { p -> _ui.value = YtSearchUi(q, filter, AdultContentFilter.filterMediaItems(p.items).distinctBy { it.url }, nextPage = p.nextPage) }
-                .onFailure { e -> _ui.value = YtSearchUi(q, filter, error = e.message ?: "Search failed") }
+            val shortsAllowed = settings.current().shortsEnabled
+            val activeFilter = if (!shortsAllowed && filter == SearchFilter.SHORTS) SearchFilter.ALL else filter
+            _ui.value = _ui.value.copy(filter = activeFilter)
+            runCatching { media.search(q, activeFilter) }
+                .onSuccess { p ->
+                    val visible = AdultContentFilter.filterMediaItems(p.items).filter { shortsAllowed || !it.isShort }
+                    _ui.value = YtSearchUi(q, activeFilter, visible.distinctBy { it.url }, nextPage = p.nextPage)
+                }
+                .onFailure { e -> _ui.value = YtSearchUi(q, activeFilter, error = e.message ?: "Search failed") }
         }
     }
 
@@ -152,8 +160,13 @@ class YouTubeSearchViewModel(
         if (AdultContentFilter.isBlockedText(q) || s.loading || s.loadingMore || s.nextPage == null) return
         _ui.update { it.copy(loadingMore = true) }
         job = viewModelScope.launch {
-            runCatching { media.search(q, s.filter, s.nextPage) }
-                .onSuccess { p -> _ui.update { it.copy(items = (it.items + AdultContentFilter.filterMediaItems(p.items)).distinctBy { i -> i.url }, nextPage = p.nextPage, loadingMore = false) } }
+            val shortsAllowed = settings.current().shortsEnabled
+            val activeFilter = if (!shortsAllowed && s.filter == SearchFilter.SHORTS) SearchFilter.ALL else s.filter
+            runCatching { media.search(q, activeFilter, s.nextPage) }
+                .onSuccess { p ->
+                    val visible = AdultContentFilter.filterMediaItems(p.items).filter { shortsAllowed || !it.isShort }
+                    _ui.update { it.copy(filter = activeFilter, items = (it.items + visible).distinctBy { i -> i.url }, nextPage = p.nextPage, loadingMore = false) }
+                }
                 .onFailure { _ui.update { it.copy(loadingMore = false, nextPage = null) } }
         }
     }
@@ -184,6 +197,9 @@ internal fun YouTubeTab(
     feed: @Composable (top: Dp) -> Unit,
 ) {
     val vm = koinViewModel<YouTubeSearchViewModel>()
+    val settingsRepo = org.koin.compose.koinInject<SettingsRepository>()
+    val appSettings by settingsRepo.settings.collectAsStateWithLifecycle(com.edureminder.quicktube.core.model.AppSettings())
+    val availableFilters = if (appSettings.shortsEnabled) filters else filters.filterNot { it.first == SearchFilter.SHORTS }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val typed by vm.typed.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
@@ -191,6 +207,9 @@ internal fun YouTubeTab(
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val submit = { q: String -> vm.search(q); focus.clearFocus() }
+    LaunchedEffect(appSettings.shortsEnabled, ui.filter) {
+        if (!appSettings.shortsEnabled && ui.filter == SearchFilter.SHORTS) vm.setFilter(SearchFilter.ALL)
+    }
     val asked by com.edureminder.quicktube.core.navigation.HomeTabs.search.collectAsStateWithLifecycle()
     LaunchedEffect(asked) { asked?.let { (q, f) -> if (f != null) vm.search(q, f) else vm.search(q); com.edureminder.quicktube.core.navigation.HomeTabs.searchConsumed() } }
     // Back leaves the search: first the field, then the results.
@@ -235,7 +254,7 @@ internal fun YouTubeTab(
             )
             when (mode) {
                 1 -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(filters) { (f, label) -> QtChip(label, ui.filter == f, { vm.setFilter(f) }) }
+                    items(availableFilters) { (f, label) -> QtChip(label, ui.filter == f, { vm.setFilter(f) }) }
                 }
                 2 -> feedChips()
             }

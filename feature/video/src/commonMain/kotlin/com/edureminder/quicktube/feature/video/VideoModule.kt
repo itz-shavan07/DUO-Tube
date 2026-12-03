@@ -7,6 +7,7 @@ import org.koin.dsl.module
 val videoListsModule = module {
     viewModel { ListPageViewModel(get()) }
     viewModel { SavedVideosViewModel(get()) }
+    viewModel { LikedVideosViewModel(get()) }
     viewModel { WatchHistoryViewModel(get(), get()) }
     viewModel { SubscriptionsViewModel(get()) }
     viewModel { p -> LocalPlaylistsViewModel(p.get(), get()) }

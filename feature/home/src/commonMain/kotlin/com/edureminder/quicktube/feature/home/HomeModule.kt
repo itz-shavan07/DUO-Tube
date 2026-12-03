@@ -5,7 +5,7 @@ import org.koin.dsl.module
 
 val homeModule = module {
     viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
-    viewModel { YouTubeSearchViewModel(get(), get()) }
+    viewModel { YouTubeSearchViewModel(get(), get(), get()) }
     viewModel { MusicViewModel(get()) }
     viewModel { BulkViewModel(get(), get(), get()) }
     viewModel { p -> BulkJobViewModel(p.get(), get(), get()) }
@@ -15,5 +15,5 @@ val homeModule = module {
 /** Android YouTube edition: register only the YouTube feed and its in-tab search. */
 val youtubeHomeModule = module {
     viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
-    viewModel { YouTubeSearchViewModel(get(), get()) }
+    viewModel { YouTubeSearchViewModel(get(), get(), get()) }
 }

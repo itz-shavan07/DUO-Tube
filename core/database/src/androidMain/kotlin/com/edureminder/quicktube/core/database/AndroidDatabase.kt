@@ -7,7 +7,7 @@ import org.koin.android.ext.koin.androidContext
 
 internal actual fun buildDatabase(scope: org.koin.core.scope.Scope): QuickTubeDatabase = with(scope) {
     Room.databaseBuilder(androidContext(), QuickTubeDatabase::class.java, "quicktube.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
         .fallbackToDestructiveMigrationOnDowngrade(true)
         .build()
 }
@@ -102,6 +102,17 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
         )
         db.execSQL("ALTER TABLE downloads ADD COLUMN startAfter INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE downloads ADD COLUMN wifiOnly INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** v11: local-only likes, keyed by canonical video URL. */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `liked_videos` (`url` TEXT NOT NULL, `title` TEXT NOT NULL, `thumbnail` TEXT, " +
+                "`uploader` TEXT NOT NULL, `durationSec` INTEGER NOT NULL, `likedAt` INTEGER NOT NULL, PRIMARY KEY(`url`))",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_liked_videos_likedAt` ON `liked_videos` (`likedAt`)")
     }
 }
 

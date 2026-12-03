@@ -197,6 +197,17 @@ data class SavedVideoEntity(
 fun SavedVideoEntity.asModel() = com.edureminder.quicktube.core.model.SavedVideo(url, title, thumbnail, uploader, durationSec, savedAt)
 fun com.edureminder.quicktube.core.model.SavedVideo.asEntity() = SavedVideoEntity(url, title, thumbnail, uploader, durationSec, savedAt)
 
+/** A video liked locally in DUO-Tube; this never writes to a YouTube account or remote service. */
+@Entity(tableName = "liked_videos", indices = [Index("likedAt")])
+data class LikedVideoEntity(
+    @PrimaryKey val url: String,
+    val title: String,
+    val thumbnail: String?,
+    val uploader: String,
+    val durationSec: Long,
+    val likedAt: Long,
+)
+
 /** A followed channel; [lastVideo] is the newest upload already seen (for "new video" alerts). */
 @Entity(tableName = "subscriptions")
 data class SubscriptionEntity(

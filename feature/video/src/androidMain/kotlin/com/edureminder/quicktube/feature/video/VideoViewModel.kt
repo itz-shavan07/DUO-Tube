@@ -41,6 +41,7 @@ class VideoViewModel(
     private val savedVideos: SavedVideosRepository,
     private val sponsorBlock: com.edureminder.quicktube.core.extractor.SponsorBlockClient,
     private val settings: com.edureminder.quicktube.core.data.SettingsRepository,
+    private val likedVideos: com.edureminder.quicktube.core.data.LikedVideosRepository,
 ) : ViewModel() {
     /** SponsorBlock parts of this video still to skip, and the note shown when one was skipped. */
     private var skips: List<com.edureminder.quicktube.core.model.SkipSegment> = emptyList()
@@ -80,6 +81,9 @@ class VideoViewModel(
     /** Whether this video is in Watch later. One flow for the screen's lifetime, following the loaded URL. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val savedFlow: StateFlow<Boolean> = pageUrl.flatMapLatest { u -> if (u == null) flowOf(false) else savedVideos.isSaved(u) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val likedFlow: StateFlow<Boolean> = pageUrl.flatMapLatest { u -> if (u == null) flowOf(false) else likedVideos.isLiked(u) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun load(url: String, force: Boolean = false) {
@@ -170,6 +174,14 @@ class VideoViewModel(
         backgroundMode = true
         val st = player.state.value
         if (st.current?.id == "web:" + d.item.url) player.setAudioOnly(true) else play(d, audioOnly = true)
+    }
+
+    /** Like or unlike this video in DUO-Tube's on-device database only. */
+    fun toggleLike() {
+        val item = (details.value as? LoadState.Success)?.data?.item ?: return
+        viewModelScope.launch {
+            if (likedFlow.value) likedVideos.unlike(item.url) else likedVideos.like(item)
+        }
     }
 
     /** Restores the video track without reloading the stream or changing its current position. */
