@@ -340,13 +340,16 @@ private fun Results(
     top: Dp, onMore: () -> Unit, onRetry: () -> Unit,
 ) {
     // The search field and filter chips lie over the top [top] of this.
+    val settingsRepo = org.koin.compose.koinInject<com.edureminder.quicktube.core.data.SettingsRepository>()
+    val appSettings by settingsRepo.settings.collectAsStateWithLifecycle(com.edureminder.quicktube.core.model.AppSettings())
+    val visibleItems = if (appSettings.shortsEnabled) ui.items else ui.items.filterNot { it.isShort }
     Column(Modifier.fillMaxSize()) {
         val bottom = 24.dp + LocalBottomBarHeight.current
         when {
             ui.loading -> Box(Modifier.padding(top = top)) { FeedSkeleton() }
             ui.error != null -> ErrorBox(ui.error, onRetry, Modifier.fillMaxSize().padding(top = top))
-            ui.items.isEmpty() -> EmptyBox("No results", "Try different keywords", Modifier.fillMaxSize().padding(top = top))
-            ui.filter == SearchFilter.SHORTS -> {
+            visibleItems.isEmpty() -> EmptyBox("No results", "Try different keywords", Modifier.fillMaxSize().padding(top = top))
+            ui.filter == SearchFilter.SHORTS && appSettings.shortsEnabled -> {
                 val grid = rememberLazyGridState()
                 LaunchedEffect(grid) {
                     snapshotFlow { grid.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index ?: 0 >= it.totalItemsCount - 6 } }
@@ -358,7 +361,7 @@ private fun Results(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 6.dp, bottom = bottom),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    items(ui.items, key = { it.url }) { ShortTile(it, onClick = { actions.openItem(it) }, onDownload = { onDownload(it) }) }
+                    items(visibleItems, key = { it.url }) { ShortTile(it, onClick = { actions.openItem(it) }, onDownload = { onDownload(it) }) }
                     if (ui.loadingMore) item(span = { GridItemSpan(maxLineSpan) }) { FooterLoading() }
                 }
             }
@@ -368,7 +371,7 @@ private fun Results(
                 // One full-width card per row on phones; on tablets and desktop windows as many ~340dp cards as fit,
                 // so a picture is never taller than the window. Channels and playlists keep a full-width row.
                 LazyVerticalGrid(GridCells.Adaptive(340.dp), state = state, contentPadding = PaddingValues(top = top + 6.dp, bottom = bottom)) {
-                    items(ui.items, key = { it.url }, span = { if (it.kind == ItemKind.VIDEO) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { item ->
+                    items(visibleItems, key = { it.url }, span = { if (it.kind == ItemKind.VIDEO) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { item ->
                         Box(Modifier.animateItem()) {
                             if (item.kind == ItemKind.VIDEO) VideoFeedCard(
                                 item, onClick = { actions.openItem(item) }, onDownload = { onDownload(item) },

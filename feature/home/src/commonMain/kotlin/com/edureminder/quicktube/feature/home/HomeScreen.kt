@@ -489,9 +489,13 @@ private fun FeedChips(vm: HomeViewModel) {
 @Composable
 private fun FeedList(vm: HomeViewModel, actions: HomeActions, onDownload: (MediaItem) -> Unit, top: androidx.compose.ui.unit.Dp) {
     val ui by vm.feed.collectAsStateWithLifecycle()
+    val settingsRepo = koinInject<com.edureminder.quicktube.core.data.SettingsRepository>()
+    val appSettings by settingsRepo.settings.collectAsStateWithLifecycle(com.edureminder.quicktube.core.model.AppSettings())
+    val visibleItems = if (appSettings.shortsEnabled) ui.items else ui.items.filterNot { it.isShort }
     when {
-        ui.loading && ui.items.isEmpty() -> Box(Modifier.padding(top = top)) { FeedSkeleton() }
-        ui.error != null && ui.items.isEmpty() -> ErrorBox(ui.error!!, { vm.loadFeed(false) }, Modifier.fillMaxSize().padding(top = top))
+        ui.loading && visibleItems.isEmpty() -> Box(Modifier.padding(top = top)) { FeedSkeleton() }
+        ui.error != null && visibleItems.isEmpty() -> ErrorBox(ui.error!!, { vm.loadFeed(false) }, Modifier.fillMaxSize().padding(top = top))
+        visibleItems.isEmpty() -> com.edureminder.quicktube.core.ui.EmptyBox("No videos to show", "Turn Shorts on in Settings to include Shorts in your feed", Modifier.fillMaxSize().padding(top = top))
         else -> {
             val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
             PullToRefreshBox(
@@ -510,8 +514,8 @@ private fun FeedList(vm: HomeViewModel, actions: HomeActions, onDownload: (Media
                 androidx.compose.foundation.lazy.grid.GridCells.Adaptive(340.dp), state = state,
                 contentPadding = PaddingValues(top = top + 10.dp, bottom = 24.dp + LocalBottomBarHeight.current),
             ) {
-                items(ui.items.size, key = { ui.items[it].url }) { i ->
-                    val item = ui.items[i]
+                items(visibleItems.size, key = { visibleItems[it].url }) { i ->
+                    val item = visibleItems[i]
                     Box(Modifier.animateItem()) { VideoFeedCard(
                         item,
                         onClick = { actions.openItem(item) },
