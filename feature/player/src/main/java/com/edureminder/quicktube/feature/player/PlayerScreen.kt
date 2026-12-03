@@ -224,7 +224,7 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
             }
             if (current.isVideo && state.audioOnly) {
                 QtIconButton(
-                    QtIcons.Videocam, "Return to video", { controller.setAudioOnly(false) },
+                    QtIcons.Videocam, "Return to video", { controller.setAudioOnly(false); onExpand() },
                     tint = MaterialTheme.colorScheme.primary, container = MaterialTheme.colorScheme.surfaceContainerHigh,
                     size = 40.dp, iconSize = 22.dp,
                 )
