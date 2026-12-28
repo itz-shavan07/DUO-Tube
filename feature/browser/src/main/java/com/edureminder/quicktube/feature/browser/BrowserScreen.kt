@@ -1,7 +1,14 @@
 package com.edureminder.quicktube.feature.browser
 
+import com.edureminder.quicktube.core.designsystem.LocalQtExtras
+import com.edureminder.quicktube.core.designsystem.PillButton
+import com.edureminder.quicktube.core.designsystem.QtGlassBackdrop
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
 import com.edureminder.quicktube.core.designsystem.QtIconButton
+import com.edureminder.quicktube.core.designsystem.QtIconStyle
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.liquidGlass
+import com.edureminder.quicktube.core.designsystem.pressable
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -287,15 +294,26 @@ fun BrowserScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    QtGlassBackdrop {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                QtIconButton(QtIcons.Close, "Close", onClose)
+            val ex = LocalQtExtras.current
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                QtIconButton(QtIcons.Close, "Close", onClose, style = QtIconStyle.GLASS)
                 if (editing) {
                     TextField(
-                        address, { address = it }, Modifier.weight(1f).focusRequester(addressFocus), singleLine = true,
+                        address, { address = it },
+                        Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)
+                            .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED)
+                            .focusRequester(addressFocus),
+                        singleLine = true,
                         shape = RoundedCornerShape(50),
-                        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                        ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = {
                             val t = address.text.trim()
@@ -305,8 +323,10 @@ fun BrowserScreen(
                     )
                 } else {
                     Row(
-                        Modifier.weight(1f).padding(vertical = 8.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .pressable(scaleDown = 0.98f, onClick = { address = androidx.compose.ui.text.input.TextFieldValue(ui.url, androidx.compose.ui.text.TextRange(0, ui.url.length)); editing = true }).padding(horizontal = 14.dp, vertical = 7.dp),
+                        Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 4.dp)
+                            .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED, tint = if (privateMode) ex.brandStart else null)
+                            .pressable(scaleDown = 0.98f, onClick = { address = androidx.compose.ui.text.input.TextFieldValue(ui.url, androidx.compose.ui.text.TextRange(0, ui.url.length)); editing = true })
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(if (privateMode || ui.url.startsWith("https")) QtIcons.Lock else QtIcons.Public, null, Modifier.size(15.dp),
@@ -328,9 +348,10 @@ fun BrowserScreen(
                         }
                     }
                 }
-                QtIconButton(QtIcons.Refresh, "Reload", { webView?.reload() })
+                QtIconButton(QtIcons.Refresh, "Reload", { webView?.reload() }, style = QtIconStyle.GLASS)
+                Spacer(Modifier.size(4.dp))
                 Box {
-                    QtIconButton(QtIcons.MoreVert, "More", { menu = true })
+                    QtIconButton(QtIcons.MoreVert, "More", { menu = true }, style = QtIconStyle.GLASS)
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(if (desktopMode) "Desktop site: ON" else "Desktop site: OFF") }, leadingIcon = {
                             Icon(QtIcons.Public, null, tint = if (desktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
@@ -411,8 +432,9 @@ fun BrowserScreen(
             }
             AnimatedVisibility(finding) {
                 Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+                        .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextField(
@@ -424,7 +446,12 @@ fun BrowserScreen(
                         placeholder = { Text("Find in page") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
-                        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                        ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = {
                             if (findQuery.isNotEmpty()) webView?.findNext(true)
@@ -617,7 +644,9 @@ fun BrowserScreen(
             // Own bar under the page (never over it), so page elements and ad overlays can't steal the tap.
             AnimatedVisibility(canDownload, enter = expandVertically(), exit = shrinkVertically()) {
                 Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                        .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val d = ui.mainVideo?.duration?.takeIf { it > 0 && it.isFinite() } ?: ui.pageMedia?.durationSec
@@ -637,6 +666,7 @@ fun BrowserScreen(
         }
         // Closed by hand: the page reloads so a sign-in that finished in the window shows.
         signIn?.let { w -> SignInOverlay(w, onClose = { signInWindows.close(); webView?.reload() }) }
+    }
     }
 
     if (showClearWebsiteData) {

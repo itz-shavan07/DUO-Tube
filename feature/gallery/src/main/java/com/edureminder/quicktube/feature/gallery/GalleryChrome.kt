@@ -48,7 +48,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.edureminder.quicktube.core.common.Permissions
 import com.edureminder.quicktube.core.designsystem.LocalQtExtras
 import com.edureminder.quicktube.core.designsystem.PillButton
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.model.GalleryMedia
 import com.edureminder.quicktube.core.ui.ConfirmDialog
@@ -110,8 +112,9 @@ fun GalleryPermissionPrompt(onAllow: () -> Unit, modifier: Modifier = Modifier) 
 fun PartialAccessBanner(onManage: () -> Unit, modifier: Modifier = Modifier, margin: androidx.compose.ui.unit.Dp = 16.dp) {
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.fillMaxWidth().padding(horizontal = margin, vertical = 6.dp).clip(RoundedCornerShape(14.dp))
-            .background(cs.surfaceContainerHigh).padding(start = 14.dp, end = 6.dp).height(48.dp),
+        modifier.fillMaxWidth().padding(horizontal = margin, vertical = 6.dp)
+            .liquidGlass(RoundedCornerShape(LocalQtExtras.current.cardRadius), QtGlassIntensity.SUBTLE)
+            .padding(start = 14.dp, end = 6.dp).height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(QtIcons.Info, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))

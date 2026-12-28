@@ -77,7 +77,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.edureminder.quicktube.core.common.Urls
 import com.edureminder.quicktube.core.designsystem.BrandTitle
 import com.edureminder.quicktube.core.designsystem.LocalQtExtras
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
+import com.edureminder.quicktube.core.designsystem.QtIconButton
+import com.edureminder.quicktube.core.designsystem.QtIconStyle
 import com.edureminder.quicktube.core.designsystem.SectionHeader
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.downloadsheet.DownloadSheetController
 import com.edureminder.quicktube.core.model.ItemKind
 import com.edureminder.quicktube.core.model.MediaItem
@@ -214,6 +218,7 @@ private fun DiscoverTab(
     var lastClipboardRevision by remember { mutableStateOf(clipboardRevision) }
     val feed by vm.feed.collectAsStateWithLifecycle()
     val showTrending by vm.showTrending.collectAsStateWithLifecycle()
+    val ytAccount by vm.youtubeAccount.collectAsStateWithLifecycle()
     var clip by remember { mutableStateOf<String?>(null) }
     var dismissedClipboard by rememberSaveable { mutableStateOf<String?>(null) }
     // Android 10+ only lets an app read the clipboard while its window has focus, which comes after
@@ -252,7 +257,7 @@ private fun DiscoverTab(
         LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, bottom = 28.dp + LocalBottomBarHeight.current)) {
             item(key = "hero") {
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 22.dp)
+                    Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 20.dp)
                         .graphicsLayer {
                             val y = if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 0f
                             translationY = y * 0.45f
@@ -262,12 +267,13 @@ private fun DiscoverTab(
                         },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val emblemShape = RoundedCornerShape(ex.cardRadius)
                     Box(
                         Modifier.size(66.dp)
-                            .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = ex.brandStart.copy(alpha = 0.55f), spotColor = ex.brandStart.copy(alpha = 0.55f))
-                            .clip(RoundedCornerShape(22.dp))
+                            .shadow(16.dp, emblemShape, ambientColor = ex.brandStart.copy(alpha = 0.55f), spotColor = ex.brandStart.copy(alpha = 0.55f))
+                            .clip(emblemShape)
                             .background(ex.brand)
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(22.dp)),
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), emblemShape),
                         contentAlignment = Alignment.Center,
                     ) { Icon(QtIcons.Download, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(34.dp)) }
                     Text("DUO Tube", style = BrandTitle.copy(brush = ex.brand), modifier = Modifier.padding(top = 14.dp))
@@ -281,22 +287,53 @@ private fun DiscoverTab(
                         modifier = Modifier.padding(top = 10.dp),
                         color = ex.brandStart,
                     )
+                    actions.openYouTubeAccount?.let { openYt ->
+                        Row(
+                            Modifier.padding(top = 10.dp)
+                                .liquidGlass(
+                                    shape = RoundedCornerShape(50),
+                                    intensity = QtGlassIntensity.ELEVATED,
+                                    tint = if (ytAccount.connected) ex.brandStart else null,
+                                )
+                                .pressable(scaleDown = 0.96f, onClick = openYt)
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (ytAccount.connected) {
+                                com.edureminder.quicktube.core.ui.Avatar(
+                                    url = ytAccount.avatarUrl.ifBlank { null },
+                                    size = 22,
+                                )
+                                Text(
+                                    ytAccount.name.ifBlank { "YouTube Connected" },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF30D158)))
+                            } else {
+                                Icon(QtIcons.AccountCircle, null, tint = ex.brandStart, modifier = Modifier.size(18.dp))
+                                Text(
+                                    "Connect YouTube Account",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                 }
             }
             item(key = "search") {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Row(
                         Modifier.fillMaxWidth().height(62.dp)
-                            .shadow(10.dp, RoundedCornerShape(31.dp), ambientColor = ex.brandStart.copy(alpha = 0.28f), spotColor = ex.brandStart.copy(alpha = 0.28f))
-                            .clip(RoundedCornerShape(31.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(
-                                1.25.dp,
-                                Brush.linearGradient(listOf(ex.brandStart.copy(alpha = 0.48f), ex.brandEnd.copy(alpha = 0.32f))),
-                                RoundedCornerShape(31.dp),
-                            )
+                            .shadow(14.dp, RoundedCornerShape(31.dp), ambientColor = ex.brandStart.copy(alpha = 0.25f), spotColor = ex.brandStart.copy(alpha = 0.25f))
+                            .liquidGlass(RoundedCornerShape(31.dp), QtGlassIntensity.ELEVATED, borderWidth = 1.2.dp)
                             .pressable(scaleDown = 0.98f, onClick = { actions.openSearch("") })
-                            .padding(start = 20.dp, end = 6.dp),
+                            .padding(start = 20.dp, end = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(QtIcons.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
@@ -305,7 +342,7 @@ private fun DiscoverTab(
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Box(
                             Modifier.size(48.dp).clip(CircleShape).background(ex.brand)
-                                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                                .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(QtIcons.Download, "Download", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
@@ -314,9 +351,8 @@ private fun DiscoverTab(
                     AnimatedVisibility(clip != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + slideOutHorizontally { fullWidth -> fullWidth }) {
                         val url = clip.orEmpty()
                         Row(
-                            Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .border(1.dp, ex.brandStart.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                            Modifier.padding(top = 14.dp).fillMaxWidth()
+                                .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
                                 .pointerInput(url) {
                                     var swipeDistance = 0f
                                     detectHorizontalDragGestures(
@@ -338,20 +374,21 @@ private fun DiscoverTab(
                         ) {
                             BrandTile(url, size = 40.dp, label = Urls.host(url) ?: "L")
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                Text("Download copied link", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text("Download copied link", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                                 Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .75f))
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             // Its own button: the formats sheet for this link, right here (the card itself opens the page).
-                            Box(
-                                Modifier.size(44.dp).clip(CircleShape).background(ex.brand)
-                                    .pressable(scaleDown = 0.9f, onClick = {
-                                        if (vm.opensInApp(url)) actions.downloadUrl(url) else sheet.open(Urls.normalize(url))
-                                    }),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(QtIcons.Download, "Download", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
-                            }
+                            QtIconButton(
+                                icon = QtIcons.Download,
+                                contentDescription = "Download",
+                                onClick = {
+                                    if (vm.opensInApp(url)) actions.downloadUrl(url) else sheet.open(Urls.normalize(url))
+                                },
+                                size = 44.dp,
+                                iconSize = 21.dp,
+                                style = QtIconStyle.FILLED,
+                            )
                         }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -386,11 +423,13 @@ private fun DiscoverTab(
 
 @Composable
 private fun DiscoverHeader(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onMore: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
         if (onMore != null) Row(
-            Modifier.clip(RoundedCornerShape(50)).pressable(scaleDown = 0.94f, onClick = onMore).padding(horizontal = 10.dp, vertical = 6.dp),
+            Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.SUBTLE)
+                .pressable(scaleDown = 0.94f, onClick = onMore)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("See all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -402,16 +441,19 @@ private fun DiscoverHeader(title: String, icon: androidx.compose.ui.graphics.vec
 /** Big snapping cards; the thumbnail drifts against the card as it moves (parallax), computed in the draw phase. */
 @Composable
 private fun TrendingCarousel(items: List<MediaItem>, loading: Boolean, onOpen: (MediaItem) -> Unit, onDownload: (MediaItem) -> Unit) {
+    val ex = LocalQtExtras.current
+    val cardShape = RoundedCornerShape(ex.cardRadius)
     val state = rememberLazyListState()
     val fling = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(state)
     LazyRow(state = state, flingBehavior = fling, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         if (loading) items(3) {
-            Box(Modifier.width(290.dp).aspectRatio(16f / 10f).clip(RoundedCornerShape(24.dp)).shimmer())
+            Box(Modifier.width(290.dp).aspectRatio(16f / 10f).clip(cardShape).shimmer())
         }
         itemsIndexed(items, key = { _, it -> it.url }) { index, item ->
             Box(
-                Modifier.width(290.dp).aspectRatio(16f / 10f).clip(RoundedCornerShape(24.dp))
+                Modifier.width(290.dp).aspectRatio(16f / 10f).clip(cardShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(0.9.dp, Color.White.copy(alpha = if (ex.isDark) 0.18f else 0.48f), cardShape)
                     .pressable(scaleDown = 0.97f, onClick = { onOpen(item) }),
             ) {
                 coil3.compose.AsyncImage(
@@ -428,23 +470,34 @@ private fun TrendingCarousel(items: List<MediaItem>, loading: Boolean, onOpen: (
                     },
                 )
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.85f)))))
-                if (item.isLive || item.durationSec > 0) Text(
-                    if (item.isLive) "LIVE" else com.edureminder.quicktube.core.common.Format.duration(item.durationSec),
-                    color = Color.White, style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (item.isLive) Color(0xFFE5243B) else Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 3.dp),
-                )
+                if (item.isLive || item.durationSec > 0) Box(
+                    Modifier.align(Alignment.TopStart).padding(12.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (item.isLive) Color(0xFFE5243B) else Color.Black.copy(alpha = 0.62f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(9.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        if (item.isLive) "LIVE" else com.edureminder.quicktube.core.common.Format.duration(item.durationSec),
+                        color = Color.White, style = MaterialTheme.typography.labelSmall,
+                    )
+                }
                 Row(Modifier.align(Alignment.BottomStart).padding(14.dp), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
                         Text(item.title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(item.uploader, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                        Text(item.uploader, color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelMedium, maxLines = 1,
                             modifier = Modifier.padding(top = 2.dp))
                     }
-                    if (!item.isLive) Box(
-                        Modifier.padding(start = 10.dp).size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))
-                            .pressable(scaleDown = 0.85f, onClick = { onDownload(item) }),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(QtIcons.Download, "Download", tint = Color.White, modifier = Modifier.size(20.dp)) }
+                    if (!item.isLive) QtIconButton(
+                        icon = QtIcons.Download,
+                        contentDescription = "Download",
+                        onClick = { onDownload(item) },
+                        modifier = Modifier.padding(start = 10.dp),
+                        tint = Color.White,
+                        size = 42.dp,
+                        iconSize = 20.dp,
+                        style = QtIconStyle.GLASS,
+                    )
                 }
             }
         }
@@ -456,11 +509,9 @@ private fun FeatureTile(
     title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color,
     modifier: Modifier, onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(LocalQtExtras.current.cardRadius)
     Column(
-        modifier.clip(shape)
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.16f), MaterialTheme.colorScheme.surfaceContainerLow)))
-            .border(1.dp, tint.copy(alpha = 0.22f), shape)
+        modifier.liquidGlass(shape, QtGlassIntensity.REGULAR, tint = tint)
             .pressable(scaleDown = 0.96f, onClick = onClick).padding(16.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -495,18 +546,17 @@ private fun EqualHeightGrid(modifier: Modifier, gap: androidx.compose.ui.unit.Dp
 private fun QuickSites(actions: HomeActions, onYouTube: () -> Unit) {
     val sites = listOf("YouTube" to "https://m.youtube.com/", "Instagram" to "https://www.instagram.com/",
         "Facebook" to "https://m.facebook.com/")
-    val shape = RoundedCornerShape(24.dp)
+    val r = LocalQtExtras.current.cardRadius
+    val shape = RoundedCornerShape(r)
     Row(
         Modifier.fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape)
+            .liquidGlass(shape, QtGlassIntensity.REGULAR)
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
         sites.forEach { (name, url) ->
             Column(
                 // YouTube opens the app's YouTube tab; Instagram and Facebook open their websites.
-                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                Modifier.weight(1f).clip(RoundedCornerShape((r - 4.dp).coerceAtLeast(10.dp)))
                     .pressable(scaleDown = 0.9f, onClick = { if (name == "YouTube") onYouTube() else actions.openUrl(url) }).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

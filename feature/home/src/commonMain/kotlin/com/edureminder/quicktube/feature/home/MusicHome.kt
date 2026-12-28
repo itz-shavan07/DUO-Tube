@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,7 +49,11 @@ import com.edureminder.quicktube.core.data.MediaRepository
 import com.edureminder.quicktube.core.designsystem.LocalBottomBarHeight
 import com.edureminder.quicktube.core.designsystem.LocalQtExtras
 import com.edureminder.quicktube.core.designsystem.QtChip
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
+import com.edureminder.quicktube.core.designsystem.QtIconButton
+import com.edureminder.quicktube.core.designsystem.QtIconStyle
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.model.ItemKind
 import com.edureminder.quicktube.core.model.MediaItem
@@ -222,15 +227,16 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
 
 @Composable
 private fun ShelfHeader(shelf: MusicShelf, onPlayAll: () -> Unit) {
+    val ex = LocalQtExtras.current
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(shelf.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
         if (shelf.style.playable && shelf.style != ShelfStyle.SPEED_DIAL) Row(
-            Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
                 .pressable(scaleDown = 0.92f, onClick = onPlayAll).padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(QtIcons.Play, null, modifier = Modifier.size(18.dp))
-            Text("Play all", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
+            Icon(QtIcons.Play, null, tint = ex.brandStart, modifier = Modifier.size(18.dp))
+            Text("Play all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
         }
     }
 }
@@ -238,15 +244,17 @@ private fun ShelfHeader(shelf: MusicShelf, onPlayAll: () -> Unit) {
 /** Four song rows per column, scrolling sideways with the next column peeking in (YouTube Music's Quick picks). */
 @Composable
 private fun QuickPicks(songs: List<MediaItem>, onPlay: (Int) -> Unit, onDownload: (MediaItem) -> Unit) {
+    val ex = LocalQtExtras.current
     BoxWithConstraints {
         // Most of a phone's width; on tablets and desktop windows several columns sit side by side.
         val column = minOf(maxWidth * 0.86f, 420.dp)
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(songs.indices.chunked(4), key = { it.first() }) { group ->
-                // Each column's rows sit together in one rounded card, like Flow's grouped Quick picks.
+                // Each column's rows sit together in one frosted glass card.
                 Column(
-                    Modifier.width(column).padding(horizontal = 4.dp).clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 4.dp),
+                    Modifier.width(column).padding(horizontal = 4.dp)
+                        .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.REGULAR)
+                        .padding(vertical = 4.dp),
                 ) {
                     group.forEach { i -> SongRow(songs[i], { onPlay(i) }, { onDownload(songs[i]) }) }
                 }
@@ -261,7 +269,7 @@ private fun SongRow(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit)
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable(scaleDown = 0.98f, role = null, onClick = onPlay).padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumbnail(item.thumbnail, Modifier.size(54.dp), corner = 8)
+        Thumbnail(item.thumbnail, Modifier.size(54.dp), corner = 10)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -269,27 +277,43 @@ private fun SongRow(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit)
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Box(Modifier.size(40.dp).clip(CircleShape).pressable(scaleDown = 0.85f, onClick = onDownload), contentAlignment = Alignment.Center) {
-            Icon(QtIcons.Download, "Download", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        }
+        QtIconButton(
+            icon = QtIcons.Download,
+            contentDescription = "Download",
+            onClick = onDownload,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            size = 40.dp,
+            iconSize = 19.dp,
+            style = QtIconStyle.TINTED,
+        )
     }
 }
 
 /** Square cover, a play badge, title and artist below. */
 @Composable
 private fun SongCard(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit) {
-    val brand = LocalQtExtras.current.brand
+    val ex = LocalQtExtras.current
+    val corner = ex.cardRadius.value.toInt().coerceIn(14, 24)
     Column(Modifier.width(168.dp).pressable(scaleDown = 0.96f, role = null, onClick = onPlay)) {
-        Thumbnail(item.thumbnail, Modifier.fillMaxWidth().aspectRatio(1f), corner = 20) {
+        Thumbnail(item.thumbnail, Modifier.fillMaxWidth().aspectRatio(1f), corner = corner) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
-            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(36.dp).clip(CircleShape).background(brand), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(36.dp).clip(CircleShape)
+                    .background(ex.brand).border(0.9.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(QtIcons.Play, "Play", tint = Color.White, modifier = Modifier.size(20.dp))
             }
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f))
-                    .pressable(scaleDown = 0.85f, onClick = onDownload),
-                contentAlignment = Alignment.Center,
-            ) { Icon(QtIcons.Download, "Download", tint = Color.White, modifier = Modifier.size(16.dp)) }
+            QtIconButton(
+                icon = QtIcons.Download,
+                contentDescription = "Download",
+                onClick = onDownload,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                tint = Color.White,
+                size = 34.dp,
+                iconSize = 17.dp,
+                style = QtIconStyle.GLASS,
+            )
         }
         Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
@@ -300,13 +324,22 @@ private fun SongCard(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit
 
 @Composable
 private fun PlaylistCard(item: MediaItem, onClick: () -> Unit) {
+    val ex = LocalQtExtras.current
+    val corner = ex.cardRadius.value.toInt().coerceIn(14, 24)
     Column(Modifier.width(200.dp).pressable(scaleDown = 0.96f, role = null, onClick = onClick)) {
-        Thumbnail(item.thumbnail, Modifier.fillMaxWidth().height(200.dp), corner = 18) {
+        Thumbnail(item.thumbnail, Modifier.fillMaxWidth().height(200.dp), corner = corner) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.65f))))
-            Row(Modifier.align(Alignment.BottomStart).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(QtIcons.PlaylistPlay, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(10.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(QtIcons.PlaylistPlay, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 if (item.streamCount > 0) Text("${item.streamCount} songs", color = Color.White, style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(start = 6.dp))
+                    modifier = Modifier.padding(start = 5.dp))
             }
         }
         Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2,
@@ -334,6 +367,8 @@ internal fun musicArt(url: String?, pageUrl: String): String? {
 /** Speed dial: three rows of tiles, the cover flush with the tile's left edge, led by Shuffle play. */
 @Composable
 private fun SpeedDial(songs: List<MediaItem>, onPlay: (Int) -> Unit, onShuffle: () -> Unit) {
+    val ex = LocalQtExtras.current
+    val tileShape = RoundedCornerShape((ex.cardRadius - 6.dp).coerceAtLeast(12.dp))
     BoxWithConstraints {
         val tile = minOf(maxWidth * 0.46f, 260.dp)
         androidx.compose.foundation.lazy.grid.LazyHorizontalGrid(
@@ -344,18 +379,20 @@ private fun SpeedDial(songs: List<MediaItem>, onPlay: (Int) -> Unit, onShuffle: 
         ) {
             item(key = "shuffle") {
                 Row(
-                    Modifier.width(tile).height(64.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    Modifier.width(tile).height(64.dp)
+                        .liquidGlass(tileShape, QtGlassIntensity.ELEVATED, tint = ex.brandStart)
                         .pressable(scaleDown = 0.97f, onClick = onShuffle).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(QtIcons.Shuffle, null, modifier = Modifier.size(24.dp))
+                    Icon(QtIcons.Shuffle, null, tint = ex.brandStart, modifier = Modifier.size(24.dp))
                     Text("Shuffle play", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 14.dp))
                 }
             }
             items(songs.size, key = { songs[it].url }) { i ->
                 val s = songs[i]
                 Row(
-                    Modifier.width(tile).height(64.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                    Modifier.width(tile).height(64.dp)
+                        .liquidGlass(tileShape, QtGlassIntensity.REGULAR)
                         .pressable(scaleDown = 0.97f, role = null, onClick = { onPlay(i) }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -390,8 +427,13 @@ private val CookieShape = androidx.compose.foundation.shape.GenericShape { size,
 @Composable
 private fun ArtistCard(item: MediaItem, onClick: () -> Unit) {
     val cookie = CookieShape
+    val ex = LocalQtExtras.current
     Column(Modifier.width(112.dp).pressable(scaleDown = 0.95f, role = null, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(112.dp).clip(cookie).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Box(
+            Modifier.size(112.dp).clip(cookie)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(0.9.dp, Color.White.copy(alpha = if (ex.isDark) 0.22f else 0.5f), cookie),
+        ) {
             coil3.compose.AsyncImage(item.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -402,28 +444,35 @@ private fun ArtistCard(item: MediaItem, onClick: () -> Unit) {
 /** "Your playlists": the phone's song playlists (Flow's library row), with a tile to make or manage them. */
 @Composable
 private fun MyPlaylists(actions: HomeActions) {
+    val ex = LocalQtExtras.current
+    val coverShape = RoundedCornerShape(ex.cardRadius)
     val repo = org.koin.compose.koinInject<com.edureminder.quicktube.core.data.LocalPlaylistRepository>()
     val lists by remember(repo) { repo.playlists.map { l -> l.filter { it.isMusic } } }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.padding(top = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Your playlists", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.SUBTLE)
                     .pressable(scaleDown = 0.92f, onClick = { actions.openPlaylists(true) }).padding(horizontal = 14.dp, vertical = 6.dp),
-            ) { Text("See all", style = MaterialTheme.typography.labelLarge) }
+            ) { Text("See all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "new") {
                 Column(Modifier.width(120.dp).pressable(scaleDown = 0.95f, onClick = { actions.openPlaylists(true) })) {
-                    Box(Modifier.size(120.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                        Icon(QtIcons.Add, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(36.dp))
+                    Box(Modifier.size(120.dp).liquidGlass(coverShape, QtGlassIntensity.ELEVATED, tint = ex.brandStart), contentAlignment = Alignment.Center) {
+                        Icon(QtIcons.Add, null, tint = ex.brandStart, modifier = Modifier.size(36.dp))
                     }
                     Text(if (lists.isEmpty()) "New playlist" else "New / import", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 }
             }
             items(lists, key = { it.id }) { p ->
                 Column(Modifier.width(120.dp).pressable(scaleDown = 0.95f, onClick = { actions.openLocalPlaylist(p.id) })) {
-                    Box(Modifier.size(120.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(120.dp).clip(coverShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(0.9.dp, Color.White.copy(alpha = if (ex.isDark) 0.18f else 0.5f), coverShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         val c = p.covers
                         when {
                             c.isEmpty() -> Icon(QtIcons.LibraryMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))

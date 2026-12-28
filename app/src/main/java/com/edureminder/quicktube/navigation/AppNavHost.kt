@@ -169,7 +169,8 @@ fun AppNavHost(nav: NavHostController) {
     // The phone's own navigation bar (gesture pill or buttons), which content must also clear.
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Surface (not a plain Box) so screens get the theme's content colour, like Scaffold provided before.
-    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+    androidx.compose.material3.Surface(color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
+    com.edureminder.quicktube.core.designsystem.QtGlassBackdrop {
     // Tablets, foldables and phones in landscape: the tabs move to a side rail instead of the floating bottom bar.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val widthClass = com.edureminder.quicktube.core.ui.WidthClass.of(maxWidth)
@@ -464,6 +465,7 @@ fun AppNavHost(nav: NavHostController) {
                 FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(4 to activeCount))
             } else if (miniVisible) Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
+    }
     }
     }
     }

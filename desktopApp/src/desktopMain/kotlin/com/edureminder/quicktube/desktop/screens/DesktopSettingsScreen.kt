@@ -42,12 +42,15 @@ import com.edureminder.quicktube.core.common.DesktopDirs
 import com.edureminder.quicktube.core.common.Tools
 import com.edureminder.quicktube.core.data.SettingsRepository
 import com.edureminder.quicktube.core.designsystem.IconTile
+import com.edureminder.quicktube.core.designsystem.LocalQtExtras
 import com.edureminder.quicktube.core.designsystem.QtCard
 import com.edureminder.quicktube.core.designsystem.QtChip
 import com.edureminder.quicktube.core.designsystem.accentPreview
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
 import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.model.AppSettings
+import com.edureminder.quicktube.core.model.CornerStyle
+import com.edureminder.quicktube.core.model.GlassStyle
 import com.edureminder.quicktube.core.model.ThemeAccent
 import com.edureminder.quicktube.core.model.ThemeMode
 import com.edureminder.quicktube.core.ui.MaxWidth
@@ -85,6 +88,18 @@ fun DesktopSettingsScreen() {
                                 QtChip(label, s.themeMode == m, { update { it.copy(themeMode = m) } })
                             }
                         }
+                        Text("Liquid Glass surface", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 18.dp))
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassStyle.entries.forEach { gs ->
+                                QtChip(gs.label, s.glassStyle == gs, { update { it.copy(glassStyle = gs) } })
+                            }
+                        }
+                        Text("Corner roundness", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 18.dp))
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CornerStyle.entries.forEach { cs ->
+                                QtChip(cs.label, s.cornerStyle == cs, { update { it.copy(cornerStyle = cs) } })
+                            }
+                        }
                         Text("Accent", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 18.dp))
                         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             ThemeAccent.entries.forEach { a ->
@@ -101,6 +116,8 @@ fun DesktopSettingsScreen() {
                             }
                         }
                     }
+                    Divider()
+                    SwitchRow(QtIcons.AutoAwesome, "Ambient glow", "Soft radial color washes behind frosted glass", s.ambientGlow) { v -> update { it.copy(ambientGlow = v) } }
                     Divider()
                     SwitchRow(QtIcons.DarkMode, "Pure black", "Black backgrounds in dark mode", s.amoled) { v -> update { it.copy(amoled = v) } }
                 }

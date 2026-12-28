@@ -10,6 +10,7 @@ import android.os.CancellationSignal
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,9 +63,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.edureminder.quicktube.core.common.Format
+import com.edureminder.quicktube.core.designsystem.LocalQtExtras
+import com.edureminder.quicktube.core.designsystem.PillButton
+import com.edureminder.quicktube.core.designsystem.QtGlassBackdrop
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
 import com.edureminder.quicktube.core.designsystem.QtIconButton
 import com.edureminder.quicktube.core.designsystem.QtTopBar
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.liquidGlass
+import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.model.ContentType
 import com.edureminder.quicktube.core.model.DownloadTask
 import com.edureminder.quicktube.core.ui.EmptyBox
@@ -102,7 +112,9 @@ fun VaultScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit) {
 
     val biometricAvailable = remember(context) { canAuthenticateBiometric(context) }
 
+    QtGlassBackdrop {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             QtTopBar("Vault", onBack) {
                 if (unlocked && !changingPin) {
@@ -180,6 +192,7 @@ fun VaultScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit) {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -195,25 +208,28 @@ private fun VaultContent(vm: VaultViewModel, onOpenPlayer: () -> Unit) {
         val list = items.filter { it.type == types[tab] || (tab == 2 && it.type == ContentType.OTHER) }
         if (list.isEmpty()) EmptyBox("Keep your private files here", "Files in Vault won't be seen in Play tab.\nUse “Lock into Vault” from a file's menu.",
             Modifier.fillMaxSize(), QtIcons.Lock)
-        else LazyColumn(Modifier.fillMaxSize()) {
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
             items(list, key = { it.id }) { t ->
                 val encrypted = remember(t.id, t.filePath) { vm.isEncrypted(t) }
+                val ex = LocalQtExtras.current
                 Row(
-                    Modifier.fillMaxWidth().combinedClickable(onClick = {
-                        if (t.type == ContentType.VIDEO || t.type == ContentType.AUDIO) { vm.play(t); onOpenPlayer() } else menu = t
-                    }, onLongClick = { menu = t }).padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.padding(horizontal = 14.dp, vertical = 5.dp).fillMaxWidth()
+                        .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.REGULAR)
+                        .combinedClickable(onClick = {
+                            if (t.type == ContentType.VIDEO || t.type == ContentType.AUDIO) { vm.play(t); onOpenPlayer() } else menu = t
+                        }, onLongClick = { menu = t }).padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TaskThumb(t, Modifier.width(110.dp).aspectRatio(16f / 9f))
+                    TaskThumb(t, Modifier.width(106.dp).aspectRatio(16f / 9f))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (encrypted) "${Format.bytes(t.totalBytes)} · AES-256" else Format.bytes(t.totalBytes),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (encrypted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    QtIconButton(QtIcons.LockOpen, "Move out of vault", { vm.unlockItems(listOf(t.id)) })
+                    QtIconButton(QtIcons.LockOpen, "Move out of vault", { vm.unlockItems(listOf(t.id)) }, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.TINTED)
                 }
             }
         }
@@ -233,7 +249,7 @@ private fun VaultContent(vm: VaultViewModel, onOpenPlayer: () -> Unit) {
     }
 }
 
-/** Numeric keypad with optional confirmation, persistent brute-force cooldown, and optional biometric trigger. */
+/** Numeric iOS Passcode Liquid Glass keypad with optional confirmation, brute-force cooldown, and biometric trigger. */
 @Composable
 fun PinPad(
     title: String,
@@ -242,6 +258,7 @@ fun PinPad(
     onBiometricClick: (() -> Unit)? = null,
     onComplete: (String) -> Boolean,
 ) {
+    val ex = LocalQtExtras.current
     var entered by remember { mutableStateOf("") }
     var first by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -275,42 +292,66 @@ fun PinPad(
         else -> " "
     }
 
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(QtIcons.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(if (confirmStep && first != null) "Confirm your PIN" else title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-        Text(statusText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-        Row(Modifier.padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(
+            Modifier.size(64.dp).liquidGlass(CircleShape, QtGlassIntensity.ELEVATED, tint = ex.brandStart),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(QtIcons.Lock, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+        Text(
+            if (confirmStep && first != null) "Confirm your PIN" else title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 14.dp),
+        )
+        Text(statusText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             repeat(4) { i ->
-                Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < entered.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant))
+                val filled = i < entered.length
+                Box(
+                    Modifier.size(16.dp)
+                        .then(
+                            if (filled) Modifier.shadow(10.dp, CircleShape, ambientColor = ex.brandStart, spotColor = ex.brandStart)
+                                .clip(CircleShape).background(ex.brand)
+                            else Modifier.clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
+                                .border(1.2.dp, Color.White.copy(alpha = if (ex.isDark) 0.32f else 0.7f), CircleShape),
+                        ),
+                )
             }
         }
         listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", "<")).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.padding(vertical = 7.dp)) {
                 row.forEach { k ->
-                    Box(
-                        Modifier.size(72.dp).clip(CircleShape)
-                            .background(if (k.isEmpty()) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .combinedClickable(
-                                enabled = k.isNotEmpty() && !isLockedOut,
-                                onClick = { if (k == "<") entered = entered.dropLast(1) else press(k) },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (k == "<") Icon(QtIcons.Backspace, "Delete")
-                        else Text(k, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+                    if (k.isEmpty()) {
+                        Spacer(Modifier.size(72.dp))
+                    } else {
+                        Box(
+                            Modifier.size(72.dp)
+                                .liquidGlass(CircleShape, QtGlassIntensity.ELEVATED)
+                                .pressable(enabled = !isLockedOut, scaleDown = 0.90f, haptic = true) {
+                                    if (k == "<") entered = entered.dropLast(1) else press(k)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (k == "<") Icon(QtIcons.Backspace, "Delete", tint = MaterialTheme.colorScheme.onSurface)
+                            else Text(k, fontSize = 26.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
             }
         }
         if (onBiometricClick != null) {
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onBiometricClick) {
-                Icon(QtIcons.Shield, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Unlock with biometrics")
-            }
+            Spacer(Modifier.height(14.dp))
+            PillButton(
+                "Unlock with biometrics",
+                onClick = onBiometricClick,
+                icon = QtIcons.Shield,
+                secondary = true,
+            )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 

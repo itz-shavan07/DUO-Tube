@@ -47,9 +47,13 @@ import com.edureminder.quicktube.core.common.Urls
 import com.edureminder.quicktube.core.data.MediaRepository
 import com.edureminder.quicktube.core.data.SettingsRepository
 import com.edureminder.quicktube.core.designsystem.LocalQtExtras
+import com.edureminder.quicktube.core.designsystem.QtGlassBackdrop
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
+import com.edureminder.quicktube.core.designsystem.QtIconStyle
 import com.edureminder.quicktube.core.designsystem.QtTransitions
 import com.edureminder.quicktube.core.designsystem.QuickTubeTheme
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.downloadsheet.DownloadSheetController
 import com.edureminder.quicktube.core.downloadsheet.DownloadSheetHost
@@ -191,10 +195,12 @@ fun DesktopApp(shell: ShellState) {
                 start == "sites" -> nav.navigate(SitesRoute)
             }
         } }
-        BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            val widthClass = WidthClass.of(maxWidth)
-            CompositionLocalProvider(LocalWidthClass provides widthClass) {
-                Shell(nav, widthClass)
+        QtGlassBackdrop {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val widthClass = WidthClass.of(maxWidth)
+                CompositionLocalProvider(LocalWidthClass provides widthClass) {
+                    Shell(nav, widthClass)
+                }
             }
         }
     }
@@ -397,28 +403,33 @@ private fun RailLogo(expanded: Boolean) {
     val ex = LocalQtExtras.current
     Row(Modifier.padding(start = if (expanded) 8.dp else 0.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource("quicktube.png"), "QuickTube",
+            androidx.compose.ui.res.painterResource("quicktube.png"), "DUO Tube",
             Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
         )
         if (expanded) Text(
-            "QuickTube", style = MaterialTheme.typography.titleLarge.copy(brush = ex.brand), fontWeight = FontWeight.ExtraBold,
+            "DUO Tube", style = MaterialTheme.typography.titleLarge.copy(brush = ex.brand), fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.padding(start = 10.dp),
         )
     }
 }
 
-/** Narrow windows: tabs along the bottom, like the phone app. */
+/** Narrow windows: translucent Liquid Glass tabs along the bottom, like the phone app. */
 @Composable
 private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val ex = LocalQtExtras.current
     Row(
-        Modifier.fillMaxWidth().background(cs.surfaceContainerLow).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .liquidGlass(RoundedCornerShape(24.dp), QtGlassIntensity.ELEVATED)
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         tabs.forEachIndexed { i, (_, item) ->
             val on = i == selected
             Column(
-                Modifier.clip(RoundedCornerShape(16.dp)).pressable(onClick = { onSelect(i) }).padding(horizontal = 18.dp, vertical = 4.dp),
+                Modifier.clip(RoundedCornerShape(18.dp))
+                    .then(if (on) Modifier.background(ex.brandStart.copy(alpha = 0.14f)) else Modifier)
+                    .pressable(onClick = { onSelect(i) }).padding(horizontal = 18.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(if (on) item.selectedIcon else item.icon, null, tint = if (on) cs.primary else cs.onSurfaceVariant)
@@ -428,25 +439,32 @@ private fun BottomBar(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** What's playing, docked at the bottom on every other screen; click it to go back to the player. */
+/** What's playing, docked in a frosted glass bar; click it to go back to the player. */
 @Composable
 private fun MiniPlayer(player: DesktopPlayer, onOpen: () -> Unit) {
     val s by player.state.collectAsState()
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column {
-            LineProgress(if (s.durationMs > 0) s.positionMs.toFloat() / s.durationMs else 0f, Modifier.fillMaxWidth())
-            Row(
-                Modifier.fillMaxWidth().height(64.dp).pressable(scaleDown = 0.99f, role = null, onClick = onOpen).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Thumbnail(s.artwork, Modifier.size(width = 76.dp, height = 44.dp), corner = 8)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (s.subtitle.isNotBlank()) Text(s.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-                QtIconButton(if (s.playing) QtIcons.Pause else QtIcons.Play, if (s.playing) "Pause" else "Play", player::togglePlay)
-                QtIconButton(QtIcons.Close, "Close", player::stop, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    val ex = LocalQtExtras.current
+    Column(
+        Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED),
+    ) {
+        LineProgress(if (s.durationMs > 0) s.positionMs.toFloat() / s.durationMs else 0f, Modifier.fillMaxWidth())
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).pressable(scaleDown = 0.99f, role = null, onClick = onOpen).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Thumbnail(s.artwork, Modifier.size(width = 76.dp, height = 44.dp), corner = 8)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (s.subtitle.isNotBlank()) Text(s.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
+            QtIconButton(
+                if (s.playing) QtIcons.Pause else QtIcons.Play,
+                if (s.playing) "Pause" else "Play",
+                player::togglePlay,
+                style = QtIconStyle.FILLED,
+            )
+            QtIconButton(QtIcons.Close, "Close", player::stop, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

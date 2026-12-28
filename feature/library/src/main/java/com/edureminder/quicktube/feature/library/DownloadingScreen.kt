@@ -45,7 +45,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.edureminder.quicktube.core.designsystem.LocalQtExtras
+import com.edureminder.quicktube.core.designsystem.QtGlassBackdrop
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
+import com.edureminder.quicktube.core.designsystem.QtIconButton
+import com.edureminder.quicktube.core.designsystem.QtIconStyle
 import com.edureminder.quicktube.core.designsystem.QtTopBar
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.model.DownloadStatus
 import com.edureminder.quicktube.core.ui.ConfirmDialog
 import com.edureminder.quicktube.core.ui.EmptyBox
@@ -61,7 +67,11 @@ fun DownloadingScreen(onBack: () -> Unit) {
     val failedCount = active.count { it.status == DownloadStatus.FAILED }
     val runningCount = active.count { it.status.isActive }
     val totalSpeed = speeds.entries.sumOf { (id, s) -> if (active.any { it.id == id && it.status.isActive }) s else 0L }
-    Scaffold(topBar = {
+    val ex = LocalQtExtras.current
+    QtGlassBackdrop {
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
         QtTopBar("Downloading (${active.size})", onBack) {
             if (active.isNotEmpty()) TextButton(onClick = { if (anyRunning) vm.pauseAll() else vm.resumeAll() }) {
                 Text(if (anyRunning) "Pause all" else "Start all")
@@ -77,8 +87,9 @@ fun DownloadingScreen(onBack: () -> Unit) {
             item(key = "summary") {
                 val cs = MaterialTheme.colorScheme
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainerLow)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth()
+                        .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.SUBTLE, tint = ex.brandStart)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -102,6 +113,7 @@ fun DownloadingScreen(onBack: () -> Unit) {
             }
         }
     }
+    }
     cancel?.let { id ->
         ConfirmDialog("Cancel download?", "The partially downloaded file will be removed.", "Cancel download",
             onConfirm = { vm.delete(listOf(id)) }, onDismiss = { cancel = null })
@@ -119,9 +131,11 @@ private fun DownloadCard(
 ) {
     val failed = t.status == DownloadStatus.FAILED
     val cs = MaterialTheme.colorScheme
+    val ex = LocalQtExtras.current
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerLow)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(18.dp)).padding(10.dp),
+        modifier.fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.REGULAR, tint = if (failed) cs.error else null)
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(92.dp).aspectRatio(16f / 9f)) {
@@ -135,7 +149,9 @@ private fun DownloadCard(
                 else -> QtIcons.Downloading to cs.primary
             }
             Box(
-                Modifier.align(Alignment.BottomStart).padding(5.dp).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.62f)),
+                Modifier.align(Alignment.BottomStart).padding(5.dp).size(22.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, null, tint = if (tint == cs.onSurface) Color.White else tint, modifier = Modifier.size(14.dp)) }
         }
@@ -159,23 +175,22 @@ private fun DownloadCard(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             when (t.status) {
-                DownloadStatus.RUNNING, DownloadStatus.QUEUED, DownloadStatus.WAITING_NETWORK -> RoundAction(QtIcons.Pause, "Pause", cs.primary, onPause)
-                DownloadStatus.PAUSED -> RoundAction(QtIcons.Play, "Resume", cs.primary, onResume)
-                DownloadStatus.FAILED -> RoundAction(QtIcons.Refresh, "Retry", cs.error, onResume)
-                else -> Spacer(Modifier.size(36.dp))
+                DownloadStatus.RUNNING, DownloadStatus.QUEUED, DownloadStatus.WAITING_NETWORK -> QtIconButton(
+                    QtIcons.Pause, "Pause", onPause, tint = cs.primary, size = 38.dp, iconSize = 20.dp, style = QtIconStyle.TINTED,
+                )
+                DownloadStatus.PAUSED -> QtIconButton(
+                    QtIcons.Play, "Resume", onResume, tint = cs.primary, size = 38.dp, iconSize = 20.dp, style = QtIconStyle.TINTED,
+                )
+                DownloadStatus.FAILED -> QtIconButton(
+                    QtIcons.Refresh, "Retry", onResume, tint = cs.error, size = 38.dp, iconSize = 20.dp, style = QtIconStyle.TINTED,
+                )
+                else -> Spacer(Modifier.size(38.dp))
             }
-            Spacer(Modifier.height(6.dp))
-            Box(
-                Modifier.size(28.dp).clip(CircleShape).pressable(onClick = onCancel), contentAlignment = Alignment.Center,
-            ) { Icon(QtIcons.Close, "Cancel", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
+            Spacer(Modifier.height(4.dp))
+            QtIconButton(
+                QtIcons.Close, "Cancel", onCancel,
+                tint = cs.onSurfaceVariant, size = 32.dp, iconSize = 17.dp, style = QtIconStyle.PLAIN,
+            )
         }
     }
-}
-
-@Composable
-private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    Box(
-        Modifier.size(36.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)).pressable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp)) }
 }

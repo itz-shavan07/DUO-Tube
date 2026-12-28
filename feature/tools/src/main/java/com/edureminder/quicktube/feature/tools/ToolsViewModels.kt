@@ -192,6 +192,9 @@ class StatusSaverViewModel(
     val initialTreeUri: Uri = Uri.parse(
         "content://com.android.externalstorage.documents/document/primary%3AAndroid%2Fmedia%2Fcom.whatsapp%2FWhatsApp%2FMedia%2F.Statuses",
     )
+    val businessTreeUri: Uri = Uri.parse(
+        "content://com.android.externalstorage.documents/document/primary%3AAndroid%2Fmedia%2Fcom.whatsapp.w4b%2FWhatsApp%20Business%2FMedia%2F.Statuses",
+    )
 
     fun refresh() = viewModelScope.launch {
         _loading.value = true

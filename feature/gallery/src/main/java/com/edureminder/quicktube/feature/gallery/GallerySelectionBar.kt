@@ -57,8 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.edureminder.quicktube.core.data.SettingsRepository
+import com.edureminder.quicktube.core.designsystem.LocalQtExtras
 import com.edureminder.quicktube.core.designsystem.QtChip
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.media.PlayerController
 import com.edureminder.quicktube.core.model.GalleryMedia
@@ -90,6 +93,7 @@ fun SelectionBar(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val ex = LocalQtExtras.current
     val delete = rememberDeleteAction(onDone)
     val controller = koinInject<PlayerController>()
     var target by remember { mutableStateOf<Boolean?>(null) } // true = move, false = copy
@@ -99,10 +103,8 @@ fun SelectionBar(
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(cs.surfaceContainerHighest, cs.surfaceContainerHigh)))
-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), cs.outlineVariant.copy(alpha = 0.4f))), shape)
+                .shadow(18.dp, shape, ambientColor = ex.brandStart.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.42f))
+                .liquidGlass(shape, QtGlassIntensity.ELEVATED)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
             Row(Modifier.fillMaxWidth().height(70.dp)) {
@@ -161,8 +163,11 @@ private fun androidx.compose.foundation.layout.RowScope.GlassAction(icon: ImageV
         Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(22.dp)).pressable(enabled = enabled, scaleDown = 0.88f, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = color, modifier = Modifier.size(21.dp))
+        Box(
+            Modifier.size(40.dp).liquidGlass(CircleShape, QtGlassIntensity.SUBTLE, tint = color),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, label, tint = color, modifier = Modifier.size(20.dp))
         }
         Text(label, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             fontSize = 11.sp, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
