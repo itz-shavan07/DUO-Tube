@@ -113,6 +113,9 @@ class LibraryViewModel(
     fun resume(id: Long) = downloads.resume(id)
     fun pauseAll() = downloads.pauseAll()
     fun resumeAll() = downloads.resumeAll()
+    fun retryFailed() {
+        active.value.filter { it.status == DownloadStatus.FAILED }.forEach { downloads.resume(it.id) }
+    }
 
     fun convertToAudio(task: DownloadTask, done: (Boolean) -> Unit) = viewModelScope.launch {
         val ok = withContext(Dispatchers.IO) {
