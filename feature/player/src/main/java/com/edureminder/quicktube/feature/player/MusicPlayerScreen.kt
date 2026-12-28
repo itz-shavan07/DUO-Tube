@@ -152,17 +152,45 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
             )
             state.error?.let { Text(it, color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             Row(
-                Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp).clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.12f)).pressable(scaleDown = 0.95f, onClick = { queueOpen = true })
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(QtIcons.PlaylistPlay, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                val next = state.queue.getOrNull(state.index + 1)
-                Text(
-                    if (next != null) "Up next · ${next.title}" else "Up next", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp).widthIn(max = 260.dp),
-                )
+                val ab by controller.abLoop.collectAsStateWithLifecycle()
+                val abLabel = when {
+                    ab.isActive -> "${com.edureminder.quicktube.core.common.Format.duration(ab.startMs / 1000)}–${com.edureminder.quicktube.core.common.Format.duration(ab.endMs / 1000)} ×"
+                    ab.startMs >= 0L -> "A ${com.edureminder.quicktube.core.common.Format.duration(ab.startMs / 1000)} → B"
+                    else -> "A-B"
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (ab.startMs >= 0L) base.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f))
+                        .pressable(scaleDown = 0.95f, onClick = {
+                            when {
+                                ab.isActive -> controller.clearAbLoop()
+                                ab.startMs >= 0L -> controller.setAbLoopB()
+                                else -> controller.setAbLoopA()
+                            }
+                        })
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(QtIcons.Repeat, "A-B Loop", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Text(abLabel, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+                }
+                Row(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.12f)).pressable(scaleDown = 0.95f, onClick = { queueOpen = true })
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(QtIcons.PlaylistPlay, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    val next = state.queue.getOrNull(state.index + 1)
+                    Text(
+                        if (next != null) "Up next · ${next.title}" else "Up next", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp),
+                    )
+                }
             }
         }
     }
@@ -179,12 +207,32 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
         onDismissRequest = { queueOpen = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
         containerColor = Color(0xFF17171A),
     ) {
-        Text("Up next", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Up next (${state.queue.size})", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (state.index < state.queue.lastIndex) {
+                androidx.compose.material3.TextButton(onClick = controller::clearUpcoming) {
+                    Text("Clear upcoming", color = accent.lighten())
+                }
+            }
+        }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = state.index.coerceAtLeast(0))
         LazyColumn(state = list, modifier = Modifier.fillMaxHeight(0.7f)) {
             itemsIndexed(state.queue, key = { i, it -> "$i:${it.id}" }) { i, item ->
-                QueueRow(item, playing = i == state.index, accent = base) { controller.skipTo(i) }
+                QueueRow(
+                    item = item,
+                    playing = i == state.index,
+                    accent = base,
+                    canMoveUp = i > 0,
+                    canMoveDown = i < state.queue.lastIndex,
+                    onMoveUp = { controller.moveInQueue(i, i - 1) },
+                    onMoveDown = { controller.moveInQueue(i, i + 1) },
+                    onRemove = { controller.removeFromQueue(i) },
+                    onClick = { controller.skipTo(i) },
+                )
             }
         }
     }
@@ -309,19 +357,53 @@ private fun ToggleIcon(icon: ImageVector, label: String, on: Boolean, onClick: (
 }
 
 @Composable
-private fun QueueRow(item: PlayItem, playing: Boolean, accent: Color, onClick: () -> Unit) {
+private fun QueueRow(
+    item: PlayItem,
+    playing: Boolean,
+    accent: Color,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().background(if (playing) Color.White.copy(alpha = 0.08f) else Color.Transparent)
-            .pressable(scaleDown = 0.98f, role = null, onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+            .pressable(scaleDown = 0.98f, role = null, onClick = onClick).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(item.artwork, null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF26262B)))
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+        AsyncImage(item.artwork, null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF26262B)))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(item.title, color = if (playing) accent.lighten() else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge, fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium)
             if (item.artist.isNotBlank()) Text(item.artist, color = Color.White.copy(alpha = 0.6f), maxLines = 1, style = MaterialTheme.typography.bodySmall)
         }
-        if (playing) Icon(QtIcons.Equalizer, null, tint = accent.lighten(), modifier = Modifier.size(22.dp))
+        if (playing) {
+            Icon(QtIcons.Equalizer, "Playing", tint = accent.lighten(), modifier = Modifier.size(20.dp).padding(end = 4.dp))
+        }
+        if (canMoveUp) {
+            Icon(
+                QtIcons.ExpandMore, "Move up",
+                tint = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.size(32.dp).clip(CircleShape).graphicsLayer { rotationZ = 180f }
+                    .pressable(scaleDown = 0.85f, onClick = onMoveUp).padding(6.dp),
+            )
+        }
+        if (canMoveDown) {
+            Icon(
+                QtIcons.ExpandMore, "Move down",
+                tint = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.size(32.dp).clip(CircleShape)
+                    .pressable(scaleDown = 0.85f, onClick = onMoveDown).padding(6.dp),
+            )
+        }
+        Icon(
+            QtIcons.Close, "Remove from queue",
+            tint = Color.White.copy(alpha = 0.6f),
+            modifier = Modifier.size(32.dp).clip(CircleShape)
+                .pressable(scaleDown = 0.85f, onClick = onRemove).padding(7.dp),
+        )
     }
 }
 

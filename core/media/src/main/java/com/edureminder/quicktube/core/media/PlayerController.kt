@@ -160,6 +160,7 @@ class PlayerController(
         setAudioOnlyInternal(c, audioOnly || items.getOrNull(startIndex)?.isVideo == false)
         c.prepare()
         c.play()
+        clearAbLoop()
         _state.update { it.copy(queue = items, index = startIndex, current = items.getOrNull(startIndex), error = null) }
     }
 
@@ -197,10 +198,22 @@ class PlayerController(
         sync(c)
     }
 
+    /** Removes everything after the currently playing item without stopping playback. */
+    fun clearUpcoming() = withController { c ->
+        val cur = c.currentMediaItemIndex
+        if (cur !in queue.indices || cur >= queue.lastIndex) return@withController
+        val keep = queue.subList(0, cur + 1)
+        val count = queue.size - (cur + 1)
+        queue = keep.toList()
+        c.removeMediaItems(cur + 1, cur + 1 + count)
+        sync(c)
+    }
+
     /** Empties the queue and stops (an empty queue to fill with [addToQueue]). */
     fun clearQueue() = withController { c ->
         saveCurrentPosition()
         queue = emptyList()
+        clearAbLoop()
         c.stop()
         c.clearMediaItems()
         _state.update { it.copy(queue = emptyList(), index = 0, current = null, isPlaying = false) }
@@ -385,6 +398,7 @@ class PlayerController(
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
             // Played to the end: start over next time. Skipped away: remember where it was.
             if (prev != null && prev.id != mediaItem?.mediaId) {
+                clearAbLoop()
                 val st = _state.value
                 val finished = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || st.positionMs >= st.durationMs - 2000
                 record(prev, if (finished) 0 else st.positionMs, st.durationMs)
@@ -417,7 +431,7 @@ class PlayerController(
                 .any { it is OutOfMemoryError }
             _state.update {
                 it.copy(
-                    error = if (outOfMemory) "this video is too long for QuickTube's player. Use Open with in its ⋮ menu to play it in another app"
+                    error = if (outOfMemory) "this video is too long for DUO Tube's player. Use Open with in its ⋮ menu to play it in another app"
                     else error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase(),
                     unsupported = error.errorCode in UNSUPPORTED,
                     videoDecodeFailed = videoFormat != null,
@@ -463,11 +477,46 @@ class PlayerController(
         var ticks = 0
         while (isActive) {
             _player.value?.let { p ->
-                if (p.isPlaying) sync(p)
+                if (p.isPlaying) {
+                    sync(p)
+                    checkAbLoop(p)
+                }
                 if (p.isPlaying && ++ticks % 20 == 0) saveCurrentPosition()
                 checkSleep(p)
             }
             delay(500)
+        }
+    }
+
+    /** A-B loop boundaries in milliseconds; inactive when either point is < 0 or end <= start. */
+    data class AbLoop(val startMs: Long = -1L, val endMs: Long = -1L) {
+        val isActive: Boolean get() = startMs >= 0L && endMs > startMs + 500L
+    }
+
+    private val _abLoop = MutableStateFlow(AbLoop())
+    val abLoop: StateFlow<AbLoop> = _abLoop.asStateFlow()
+
+    fun setAbLoopA() {
+        val pos = currentPositionMs
+        _abLoop.value = AbLoop(startMs = pos, endMs = -1L)
+    }
+
+    fun setAbLoopB() {
+        val start = _abLoop.value.startMs
+        val pos = currentPositionMs
+        if (start >= 0L && pos > start + 500L) {
+            _abLoop.value = AbLoop(startMs = start, endMs = pos)
+        }
+    }
+
+    fun clearAbLoop() {
+        _abLoop.value = AbLoop()
+    }
+
+    private fun checkAbLoop(p: Player) {
+        val loop = _abLoop.value
+        if (loop.isActive && p.currentPosition >= loop.endMs) {
+            p.seekTo(loop.startMs)
         }
     }
 

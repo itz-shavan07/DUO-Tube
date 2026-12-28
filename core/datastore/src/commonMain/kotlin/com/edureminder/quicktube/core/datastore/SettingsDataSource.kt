@@ -70,6 +70,8 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val vaultFailedAttempts = intPreferencesKey("vault_failed_attempts")
         val vaultLockoutUntil = androidx.datastore.preferences.core.longPreferencesKey("vault_lockout_until")
         val equalizerSettings = stringPreferencesKey("equalizer_settings")
+        val appLockEnabled = booleanPreferencesKey("app_lock_enabled")
+        val appLockTimeoutSec = intPreferencesKey("app_lock_timeout_sec")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -134,6 +136,8 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.vaultFailedAttempts] = s.vaultFailedAttempts
             p[K.vaultLockoutUntil] = s.vaultLockoutUntilMs
             p[K.equalizerSettings] = s.equalizerSettings.encode()
+            p[K.appLockEnabled] = s.appLockEnabled
+            p[K.appLockTimeoutSec] = s.appLockTimeoutSec.coerceIn(0, 3600)
         }
     }
 
@@ -185,6 +189,8 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         vaultFailedAttempts = p[K.vaultFailedAttempts] ?: 0,
         vaultLockoutUntilMs = p[K.vaultLockoutUntil] ?: 0L,
         equalizerSettings = com.edureminder.quicktube.core.model.EqualizerSettings.decode(p[K.equalizerSettings]),
+        appLockEnabled = p[K.appLockEnabled] ?: false,
+        appLockTimeoutSec = (p[K.appLockTimeoutSec] ?: 0).coerceIn(0, 3600),
     )
 }
 

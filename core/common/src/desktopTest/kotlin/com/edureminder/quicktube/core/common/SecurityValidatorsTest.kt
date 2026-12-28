@@ -49,4 +49,14 @@ class SecurityValidatorsTest {
         assertNull(SecurityValidators.safeHttpUrl("https://user:pass@example.com/a"))
         assertEquals("https://example.com/video.mp4", SecurityValidators.safeHttpUrl(" https://example.com/video.mp4 "))
     }
+
+    @Test
+    fun appLockRespectsPinAndBackgroundTimeout() {
+        assertFalse(SecurityValidators.shouldLockOnResume(enabled = false, hasPin = true, backgroundedAtMs = 0L, timeoutSec = 0, nowMs = 10_000L))
+        assertFalse(SecurityValidators.shouldLockOnResume(enabled = true, hasPin = false, backgroundedAtMs = 0L, timeoutSec = 0, nowMs = 10_000L))
+        assertTrue(SecurityValidators.shouldLockOnResume(enabled = true, hasPin = true, backgroundedAtMs = 0L, timeoutSec = 60, nowMs = 10_000L))
+        assertTrue(SecurityValidators.shouldLockOnResume(enabled = true, hasPin = true, backgroundedAtMs = 1_000L, timeoutSec = 0, nowMs = 1_000L))
+        assertFalse(SecurityValidators.shouldLockOnResume(enabled = true, hasPin = true, backgroundedAtMs = 1_000L, timeoutSec = 60, nowMs = 30_000L))
+        assertTrue(SecurityValidators.shouldLockOnResume(enabled = true, hasPin = true, backgroundedAtMs = 1_000L, timeoutSec = 60, nowMs = 61_000L))
+    }
 }
