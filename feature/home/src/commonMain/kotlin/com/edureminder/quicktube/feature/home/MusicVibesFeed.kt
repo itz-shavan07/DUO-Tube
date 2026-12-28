@@ -862,7 +862,7 @@ internal fun MusicServicesAndAudioSheet(
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             Text("Connected Music Services", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
 
-            // YouTube / YouTube Studio card
+            // YouTube Account card
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -876,9 +876,9 @@ internal fun MusicServicesAndAudioSheet(
             ) {
                 Icon(com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube, null, tint = Color(0xFFFF0033), modifier = Modifier.size(28.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("YouTube & YouTube Studio", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text("YouTube Account", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (ytState.connected) "Connected as ${ytState.name.ifBlank { ytState.handle }}" else "Connect to sync playlists & creator recommendations",
+                        if (ytState.connected) "Connected as ${ytState.name.ifBlank { ytState.handle }}" else "Sign in for real YouTube feed & channel sync",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -886,13 +886,37 @@ internal fun MusicServicesAndAudioSheet(
                 Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            // Spotify card (honest OAuth placeholder — no fake endpoints or hardcoded secrets)
+            // YouTube Studio card (reuses signed-in Google/YouTube WebView session)
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable {
                         onDismiss()
-                        actions.openUrl("https://open.spotify.com")
+                        actions.openUrl("https://studio.youtube.com")
+                    }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(QtIcons.VideoLibrary, null, tint = Color(0xFFFF4E45), modifier = Modifier.size(26.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("YouTube Studio", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (ytState.connected) "Opens with your signed-in YouTube session" else "Sign in inside YouTube Studio (no API key needed)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(QtIcons.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // Spotify WebView connect card (no API key needed — mirrors YouTube Connect)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable {
+                        onDismiss()
+                        actions.openSpotifyAccount?.invoke() ?: actions.openUrl("https://open.spotify.com")
                     }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -900,14 +924,18 @@ internal fun MusicServicesAndAudioSheet(
             ) {
                 Icon(QtIcons.MusicNote, null, tint = Color(0xFF1DB954), modifier = Modifier.size(28.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Spotify (Optional)", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Spotify", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Add SPOTIFY_CLIENT_ID in local.properties to enable official OAuth sync. Tap to open Spotify Web.",
+                        if (settings.spotifyAccountConnected) {
+                            "Connected${settings.spotifyAccountName.takeIf { it.isNotBlank() }?.let { " as $it" }.orEmpty()} · tap to manage or open library"
+                        } else {
+                            "Sign in directly on-device — no API key required"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Icon(QtIcons.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
