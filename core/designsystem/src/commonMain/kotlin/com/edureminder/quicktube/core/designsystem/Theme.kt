@@ -58,61 +58,61 @@ object QtColors {
 private fun onColor(c: Color) = if (c.luminance() > 0.45f) Color(0xFF0B0F14) else Color.White
 
 private fun darkScheme(a: AccentSpec, amoled: Boolean): ColorScheme {
-    val bg = if (amoled) Color.Black else Color(0xFF0C0F14)
+    val bg = if (amoled) Color.Black else Color(0xFF090C11)
     val p = a.dark
     return darkColorScheme(
         primary = p,
         onPrimary = onColor(p),
-        primaryContainer = p.copy(alpha = 0.18f).compositeOver(bg),
-        onPrimaryContainer = p.copy(alpha = 0.95f).compositeOver(Color.White),
+        primaryContainer = p.copy(alpha = 0.16f).compositeOver(bg),
+        onPrimaryContainer = p.copy(alpha = 0.94f).compositeOver(Color.White),
         secondary = a.partner,
         onSecondary = onColor(a.partner),
-        secondaryContainer = a.partner.copy(alpha = 0.18f).compositeOver(bg),
+        secondaryContainer = a.partner.copy(alpha = 0.16f).compositeOver(bg),
         onSecondaryContainer = Color.White,
         tertiary = QtColors.Warning,
         background = bg,
-        onBackground = Color(0xFFEDF1F5),
+        onBackground = Color(0xFFF1F5F9),
         surface = bg,
-        onSurface = Color(0xFFEDF1F5),
-        surfaceVariant = if (amoled) Color(0xFF15181D) else Color(0xFF1B2028),
-        onSurfaceVariant = Color(0xFF98A2AE),
-        surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF090B0F),
-        surfaceContainerLow = if (amoled) Color(0xFF0A0B0D) else Color(0xFF12161C),
-        surfaceContainer = if (amoled) Color(0xFF101214) else Color(0xFF161B22),
-        surfaceContainerHigh = if (amoled) Color(0xFF16181B) else Color(0xFF1D232B),
-        surfaceContainerHighest = if (amoled) Color(0xFF1E2024) else Color(0xFF252C35),
-        outline = Color(0xFF3A434F),
-        outlineVariant = Color(0xFF262D36),
+        onSurface = Color(0xFFF1F5F9),
+        surfaceVariant = if (amoled) Color(0xFF13161B) else Color(0xFF1A212C),
+        onSurfaceVariant = Color(0xFF96A3B3),
+        surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF07090D),
+        surfaceContainerLow = if (amoled) Color(0xFF0B0D11) else Color(0xFF11161F),
+        surfaceContainer = if (amoled) Color(0xFF111419) else Color(0xFF161D28),
+        surfaceContainerHigh = if (amoled) Color(0xFF171A20) else Color(0xFF1E2633),
+        surfaceContainerHighest = if (amoled) Color(0xFF20242C) else Color(0xFF263040),
+        outline = Color(0xFF3E4959),
+        outlineVariant = Color(0xFF252E3B),
         error = QtColors.Coral,
         scrim = Color.Black,
     )
 }
 
 private fun lightScheme(a: AccentSpec): ColorScheme {
-    val bg = Color(0xFFF7F8FA)
+    val bg = Color(0xFFF4F6FA)
     val p = a.light
     return lightColorScheme(
         primary = p,
         onPrimary = onColor(p),
-        primaryContainer = p.copy(alpha = 0.13f).compositeOver(Color.White),
+        primaryContainer = p.copy(alpha = 0.12f).compositeOver(Color.White),
         onPrimaryContainer = p.copy(alpha = 1f).compositeOver(Color.Black).copy(alpha = 1f),
         secondary = a.partner,
         onSecondary = onColor(a.partner),
-        secondaryContainer = a.partner.copy(alpha = 0.14f).compositeOver(Color.White),
+        secondaryContainer = a.partner.copy(alpha = 0.12f).compositeOver(Color.White),
         tertiary = Color(0xFFE09400),
         background = bg,
-        onBackground = Color(0xFF12161B),
+        onBackground = Color(0xFF0F172A),
         surface = bg,
-        onSurface = Color(0xFF12161B),
-        surfaceVariant = Color(0xFFE9EDF1),
-        onSurfaceVariant = Color(0xFF5D6873),
+        onSurface = Color(0xFF0F172A),
+        surfaceVariant = Color(0xFFE7ECF2),
+        onSurfaceVariant = Color(0xFF5A6675),
         surfaceContainerLowest = Color.White,
-        surfaceContainerLow = Color(0xFFF2F4F7),
-        surfaceContainer = Color(0xFFEDF0F3),
-        surfaceContainerHigh = Color(0xFFE7EBEF),
-        surfaceContainerHighest = Color(0xFFE0E5EA),
-        outline = Color(0xFFC6CDD5),
-        outlineVariant = Color(0xFFE1E6EB),
+        surfaceContainerLow = Color.White,
+        surfaceContainer = Color(0xFFECEFF4),
+        surfaceContainerHigh = Color(0xFFE4E9F0),
+        surfaceContainerHighest = Color(0xFFDCE2EB),
+        outline = Color(0xFFC2CBD6),
+        outlineVariant = Color(0xFFDDE3EC),
         error = Color(0xFFD93F3F),
     )
 }
@@ -163,7 +163,7 @@ data class QtExtras(val isDark: Boolean, val brand: Brush, val brandStart: Color
 val LocalQtExtras = staticCompositionLocalOf { QtExtras(true, Brush.linearGradient(listOf(Color.Cyan, Color.Blue)), Color.Cyan, Color.Blue) }
 
 val BrandTitle: TextStyle
-    @Composable get() = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp)
+    @Composable get() = TextStyle(fontFamily = Jakarta, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.6).sp)
 
 @Composable
 fun QuickTubeTheme(
@@ -182,7 +182,7 @@ fun QuickTubeTheme(
     }
     val start = scheme.primary
     val end = if (wallpaper != null) scheme.tertiary else spec.partner
-    val family = FontFamily.SansSerif
+    val family = Jakarta
     val typography = remember(family) { typographyOf(family) }
     // Soft, accent-tinted ripple instead of the default grey splash.
     val ripple = RippleConfiguration(

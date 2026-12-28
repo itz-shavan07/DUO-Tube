@@ -6,6 +6,7 @@ import com.edureminder.quicktube.core.designsystem.LocalBottomBarHeight
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -80,6 +81,31 @@ fun SettingsScreen(actions: SettingsActions) {
             Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 6.dp))
         }
         item { AppearanceBanner(onClick = actions.theme) }
+        item {
+            val locked = s.appLockEnabled && !s.vaultPin.isNullOrBlank()
+            val pinSet = !s.vaultPin.isNullOrBlank()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            ) {
+                QuickStatusCard(
+                    title = "Privacy",
+                    status = if (locked || s.screenshotProtection) "Protected" else "Review",
+                    icon = QtIcons.Shield,
+                    tint = Green,
+                    modifier = Modifier.weight(1f),
+                    onClick = actions.privacySettings,
+                )
+                QuickStatusCard(
+                    title = "Vault",
+                    status = if (pinSet) "PIN set" else "Setup PIN",
+                    icon = QtIcons.Lock,
+                    tint = Pink,
+                    modifier = Modifier.weight(1f),
+                    onClick = actions.vault,
+                )
+            }
+        }
         item { GroupLabel("General") }
         item {
             QtCard {
@@ -100,25 +126,27 @@ fun SettingsScreen(actions: SettingsActions) {
                 }
             }
         }
-        item { GroupLabel("Download tools") }
+        item { GroupLabel("Media & tools") }
         item {
             QtCard {
                 NavRow(QtIcons.RestoreFromTrash, "Recover deleted files", trailing = if (trash > 0) "$trash" else null, tint = Green, onClick = actions.recycleBin)
                 RowDivider()
                 NavRow(QtIcons.History, "Deleted downloads", "Download again anything no longer on this phone", tint = Blue, onClick = actions.deletedHistory)
                 RowDivider()
-                NavRow(QtIcons.Lock, "Vault", "Hide private files behind a PIN", tint = Pink, onClick = actions.vault)
+                NavRow(QtIcons.Lock, "Vault", "Hide private files behind a PIN", trailing = if (!s.vaultPin.isNullOrBlank()) "Active" else null, tint = Pink, onClick = actions.vault)
                 RowDivider()
                 NavRow(QtIcons.ContentCut, "Media trimmer", "Cut video clips or make M4A ringtones", tint = Orange, onClick = actions.mediaTrimmer)
             }
         }
-        item { GroupLabel("Privacy") }
+        item { GroupLabel("Privacy & security") }
         item {
+            val shieldStatus = if ((s.appLockEnabled && !s.vaultPin.isNullOrBlank()) || s.screenshotProtection) "Active" else null
             QtCard {
                 NavRow(
                     QtIcons.Shield,
                     "Privacy & Security",
-                    "Screenshot lock, Vault auto-lock, HTTPS policy, clear data",
+                    "App Lock, screenshot lock, search engine, clear data",
+                    trailing = shieldStatus,
                     tint = Green,
                     onClick = actions.privacySettings,
                 )
@@ -174,19 +202,60 @@ fun SettingsScreen(actions: SettingsActions) {
 }
 
 @Composable
+private fun QuickStatusCard(
+    title: String,
+    status: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(tint.copy(alpha = 0.16f), MaterialTheme.colorScheme.surfaceContainerLow),
+                ),
+            )
+            .border(1.dp, tint.copy(alpha = 0.24f), shape)
+            .pressable(scaleDown = 0.96f, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.edureminder.quicktube.core.designsystem.IconTile(icon, tint = tint, size = 38.dp)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(status, style = MaterialTheme.typography.bodySmall, color = tint)
+        }
+    }
+}
+
+@Composable
 private fun AppearanceBanner(onClick: () -> Unit) {
     val ex = LocalQtExtras.current
+    val shape = RoundedCornerShape(26.dp)
     Row(
-        Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(ex.brand)
-            .pressable(scaleDown = 0.98f, onClick = onClick).padding(20.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 14.dp).fillMaxWidth()
+            .clip(shape)
+            .background(ex.brand)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+            .pressable(scaleDown = 0.98f, onClick = onClick)
+            .padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text("Make it yours", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary)
-            Text("Pick a colour theme, dark or light", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
+            Text("Pick an accent colour, AMOLED dark or light mode", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp))
         }
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.22f))
+                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(QtIcons.Palette, null, tint = MaterialTheme.colorScheme.onPrimary)
         }
     }

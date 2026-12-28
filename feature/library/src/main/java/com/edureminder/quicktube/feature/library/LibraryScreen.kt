@@ -135,11 +135,14 @@ fun LibraryScreen(
                     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         QtIconButton(QtIcons.ArrowBack, "Back", { searching = false; vm.query.value = "" })
                         TextField(
-                            q, { vm.query.value = it }, Modifier.weight(1f).padding(end = 8.dp), placeholder = { Text("Search downloads") }, singleLine = true,
+                            q, { vm.query.value = it },
+                            Modifier.weight(1f).padding(end = 8.dp)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(50)),
+                            placeholder = { Text("Search downloads") }, singleLine = true,
                             leadingIcon = { Icon(QtIcons.Search, null, Modifier.size(20.dp)) },
                             colors = TextFieldDefaults.colors(
                                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             ),
                             shape = RoundedCornerShape(50),
                         )
@@ -189,11 +192,21 @@ fun LibraryScreen(
                 }
             }
             if (ui.done.isNotEmpty()) item {
-                Text(
-                    "${ui.done.size} file${if (ui.done.size == 1) "" else "s"} · ${Format.bytes(ui.done.sumOf { it.totalBytes.coerceAtLeast(0) })}",
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 4.dp),
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    com.edureminder.quicktube.core.designsystem.Badge(
+                        "${ui.done.size} file${if (ui.done.size == 1) "" else "s"}",
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        Format.bytes(ui.done.sumOf { it.totalBytes.coerceAtLeast(0) }),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             items(ui.done, key = { it.id }) { task ->
                 Box(Modifier.animateItem()) { DoneRow(

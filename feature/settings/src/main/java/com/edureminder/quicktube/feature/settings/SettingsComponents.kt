@@ -27,13 +27,16 @@ import com.edureminder.quicktube.core.designsystem.pressable
 @Composable
 fun GroupLabel(text: String) {
     Text(
-        text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 32.dp, top = 22.dp, bottom = 8.dp),
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 28.dp, top = 22.dp, bottom = 8.dp),
     )
 }
 
 @Composable
-fun RowDivider() = HorizontalDivider(Modifier.padding(start = 70.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+fun RowDivider() = HorizontalDivider(Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
 
 /** Settings row: coloured icon tile, title, optional summary and trailing value + chevron. */
 @Composable
@@ -50,12 +53,12 @@ fun NavRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) IconTile(icon, tint = tint, size = 38.dp)
-        Column(Modifier.weight(1f).padding(start = if (icon != null) 16.dp else 4.dp, end = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        Column(Modifier.weight(1f).padding(start = if (icon != null) 14.dp else 4.dp, end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
-        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
+        Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
     }
 }
 
