@@ -89,6 +89,9 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val vaultSecurityQuestion = stringPreferencesKey("vault_security_question")
         val vaultSecurityAnswerHash = stringPreferencesKey("vault_security_answer_hash")
         val animationIntensity = stringPreferencesKey("animation_intensity")
+        val musicDataSaverVibes = booleanPreferencesKey("music_data_saver_vibes")
+        val musicFloatingComments = booleanPreferencesKey("music_floating_comments")
+        val musicAudioQuality = stringPreferencesKey("music_audio_quality")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -172,6 +175,9 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.vaultSecurityQuestion] = s.vaultSecurityQuestion
             if (s.vaultSecurityAnswerHash == null) p.remove(K.vaultSecurityAnswerHash) else p[K.vaultSecurityAnswerHash] = s.vaultSecurityAnswerHash!!
             p[K.animationIntensity] = s.animationIntensity.name
+            p[K.musicDataSaverVibes] = s.musicDataSaverVibes
+            p[K.musicFloatingComments] = s.musicFloatingComments
+            p[K.musicAudioQuality] = s.musicAudioQuality
         }
     }
 
@@ -256,6 +262,9 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         animationIntensity = p[K.animationIntensity]?.let {
             runCatching { com.edureminder.quicktube.core.model.AnimationIntensity.valueOf(it) }.getOrNull()
         } ?: com.edureminder.quicktube.core.model.AnimationIntensity.NORMAL,
+        musicDataSaverVibes = p[K.musicDataSaverVibes] ?: false,
+        musicFloatingComments = p[K.musicFloatingComments] ?: true,
+        musicAudioQuality = p[K.musicAudioQuality] ?: "STANDARD",
     )
 }
 

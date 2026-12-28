@@ -32,7 +32,10 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -182,38 +185,106 @@ class MusicViewModel(private val media: MediaRepository) : ViewModel() {
     }
 }
 
-/** The Music tab, after Flow's: mood chips, a Quick picks grid of songs, then shelves of songs and playlists. */
+/** The Music tab: Resso-style vertical Vibes feed (default) + YouTube Music Explore, Library, and Activity views. */
 @Composable
 internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
     val vm = koinViewModel<MusicViewModel>()
     val ui by vm.ui.collectAsStateWithLifecycle()
+    var mode by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) } // 0=Vibes, 1=Explore, 2=Library, 3=Activity
+    var vibesTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("For You") }
+    var dismissedUrls by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptySet<String>()) }
+    var showServices by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
     LaunchedEffect(Unit) { vm.ensure() }
+
+    val allPlayableTracks = remember(ui.shelves, dismissedUrls) {
+        ui.shelves.filter { it.style.playable }
+            .flatMap { it.items }
+            .distinctBy { it.url }
+            .filter { it.url !in dismissedUrls }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(moods) { i, m -> QtChip(m.label, ui.mood == i, { vm.select(i) }) }
+        // Hybrid Music top mode switcher
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(listOf("Vibes", "Explore", "Library", "Activity")) { i, label ->
+                    QtChip(label, mode == i, { mode = i })
+                }
+            }
+            QtIconButton(
+                icon = QtIcons.Search,
+                contentDescription = "Search music",
+                onClick = { actions.openSearch("") },
+                size = 38.dp,
+                iconSize = 19.dp,
+                style = QtIconStyle.GLASS,
+            )
+            QtIconButton(
+                icon = QtIcons.Tune,
+                contentDescription = "Audio & Connected Services",
+                onClick = { showServices = true },
+                size = 38.dp,
+                iconSize = 19.dp,
+                style = QtIconStyle.GLASS,
+            )
         }
-        AnimatedContent(ui.mood to ui.loading, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "mood") { (_, loading) ->
-            when {
-                loading -> TilesSkeleton()
-                ui.error != null && ui.shelves.isEmpty() -> ErrorBox(ui.error!!, { vm.select(ui.mood, refresh = true) })
-                else -> PullToRefreshBox(ui.refreshing, onRefresh = { vm.select(ui.mood, refresh = true) }, Modifier.fillMaxSize()) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + LocalBottomBarHeight.current)) {
-                        item(key = "mine") { MyPlaylists(actions) }
-                        items(ui.shelves, key = { it.title }) { shelf ->
-                            Column(Modifier.padding(top = 18.dp)) {
-                                ShelfHeader(shelf, onPlayAll = { if (shelf.style.playable) actions.playMusic(shelf.items, 0) })
-                                when (shelf.style) {
-                                    ShelfStyle.SPEED_DIAL -> SpeedDial(shelf.items, onPlay = { actions.playMusic(shelf.items, it) },
-                                        onShuffle = { actions.playMusic(shelf.items.shuffled(), 0) })
-                                    ShelfStyle.ARTISTS -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                        items(shelf.items, key = { it.url }) { item -> ArtistCard(item) { actions.openItem(item) } }
-                                    }
-                                    ShelfStyle.QUICK_PICKS -> QuickPicks(shelf.items, onPlay = { actions.playMusic(shelf.items, it) }, onDownload = onDownload)
-                                    ShelfStyle.SONGS -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        itemsIndexed(shelf.items, key = { _, it -> it.url }) { i, item -> SongCard(item, { actions.playMusic(shelf.items, i) }, { onDownload(item) }) }
-                                    }
-                                    ShelfStyle.PLAYLISTS -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        items(shelf.items, key = { it.url }) { item -> PlaylistCard(item) { actions.openItem(item) } }
+
+        when (mode) {
+            0 -> VibesFeedView(
+                tracks = allPlayableTracks,
+                loading = ui.loading,
+                error = ui.error,
+                onRetry = { vm.select(ui.mood, refresh = true) },
+                feedTab = vibesTab,
+                onSelectFeedTab = { tab ->
+                    vibesTab = tab
+                    val targetMood = when (tab) {
+                        "Trending" -> 0
+                        "Moods" -> 4
+                        else -> 0
+                    }
+                    vm.select(targetMood, refresh = tab == "Trending")
+                },
+                actions = actions,
+                onDownload = onDownload,
+                onDismissTrack = { url -> dismissedUrls = dismissedUrls + url },
+                onOpenServices = { showServices = true },
+            )
+            2 -> MusicLibraryView(actions = actions, songs = allPlayableTracks)
+            3 -> MusicActivityView(shelves = ui.shelves, actions = actions, onDownload = onDownload)
+            else -> Column(Modifier.fillMaxSize()) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(moods) { i, m -> QtChip(m.label, ui.mood == i, { vm.select(i) }) }
+                }
+                AnimatedContent(ui.mood to ui.loading, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "mood") { (_, loading) ->
+                    when {
+                        loading -> TilesSkeleton()
+                        ui.error != null && ui.shelves.isEmpty() -> ErrorBox(ui.error!!, { vm.select(ui.mood, refresh = true) })
+                        else -> PullToRefreshBox(ui.refreshing, onRefresh = { vm.select(ui.mood, refresh = true) }, Modifier.fillMaxSize()) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + LocalBottomBarHeight.current)) {
+                                item(key = "mine") { MyPlaylists(actions) }
+                                items(ui.shelves, key = { it.title }) { shelf ->
+                                    Column(Modifier.padding(top = 18.dp)) {
+                                        ShelfHeader(shelf, onPlayAll = { if (shelf.style.playable) actions.playMusic(shelf.items, 0) })
+                                        when (shelf.style) {
+                                            ShelfStyle.SPEED_DIAL -> SpeedDial(shelf.items, onPlay = { actions.playMusic(shelf.items, it) },
+                                                onShuffle = { actions.playMusic(shelf.items.shuffled(), 0) })
+                                            ShelfStyle.ARTISTS -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                                items(shelf.items, key = { it.url }) { item -> ArtistCard(item) { actions.openItem(item) } }
+                                            }
+                                            ShelfStyle.QUICK_PICKS -> QuickPicks(shelf.items, onPlay = { actions.playMusic(shelf.items, it) }, onDownload = onDownload)
+                                            ShelfStyle.SONGS -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                                itemsIndexed(shelf.items, key = { _, it -> it.url }) { i, item -> SongCard(item, { actions.playMusic(shelf.items, i) }, { onDownload(item) }) }
+                                            }
+                                            ShelfStyle.PLAYLISTS -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                                items(shelf.items, key = { it.url }) { item -> PlaylistCard(item) { actions.openItem(item) } }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -222,6 +293,10 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
                 }
             }
         }
+    }
+
+    if (showServices) {
+        MusicServicesAndAudioSheet(actions = actions, onDismiss = { showServices = false })
     }
 }
 

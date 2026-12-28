@@ -169,6 +169,12 @@ data class AppSettings(
     val vaultSecurityAnswerHash: String? = null,
     /** App-wide micro-animation intensity preset. */
     val animationIntensity: AnimationIntensity = AnimationIntensity.NORMAL,
+    /** Data Saver mode for Music Vibes: static artwork instead of animated backdrop. */
+    val musicDataSaverVibes: Boolean = false,
+    /** Show subtle floating listener comment pills in the Music Vibes feed. */
+    val musicFloatingComments: Boolean = true,
+    /** Preferred music streaming/download quality ("DATA_SAVER", "STANDARD", "HIGH"). */
+    val musicAudioQuality: String = "STANDARD",
 )
 
 /** Search engine choices for the built-in browser address bar. */

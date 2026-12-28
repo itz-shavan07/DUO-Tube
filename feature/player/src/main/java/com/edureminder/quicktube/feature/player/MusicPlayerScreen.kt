@@ -111,6 +111,7 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
     var saveOpen by remember { mutableStateOf(false) }
     var eqOpen by remember { mutableStateOf(false) }
     var lyricsOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0E0E10))) {
         // Blurred cover behind everything (Android 12+ blurs; older phones get a soft, dimmed copy), tinted by its own colour.
@@ -126,6 +127,7 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
                 onBack = onBack,
                 onLyrics = { lyricsOpen = true },
                 onEqualizer = { eqOpen = true },
+                onMore = { menuOpen = true },
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val side = minOf(maxWidth, maxHeight - 8.dp)
@@ -208,6 +210,8 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
         mediaUri = current.uri,
         positionMs = state.positionMs,
         accent = base,
+        trackTitle = current.title,
+        trackArtist = current.artist,
         onSeek = controller::seekTo,
         onDismiss = { lyricsOpen = false },
     )
@@ -217,6 +221,69 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
         com.edureminder.quicktube.core.model.MediaItem(url = page, title = current.title, thumbnail = current.artwork, uploader = current.artist),
         isMusic = true,
     ) { saveOpen = false }
+
+    var creditsOpen by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+
+    if (menuOpen) ModalBottomSheet(
+        onDismissRequest = { menuOpen = false },
+        containerColor = Color(0xFF17171A),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text(current.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            Text(current.artist.ifBlank { "DUO Tube" }, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall,
+                maxLines = 1, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+            Spacer(Modifier.height(8.dp))
+            TrackMenuRow(QtIcons.Shuffle, "Start mix / shuffle queue") {
+                controller.setShuffle(true); menuOpen = false
+            }
+            if (page != null) {
+                TrackMenuRow(QtIcons.PlaylistAdd, "Save to playlist") { menuOpen = false; saveOpen = true }
+                TrackMenuRow(QtIcons.Download, "Download audio") { menuOpen = false; sheet.open(page) }
+                TrackMenuRow(QtIcons.Share, "Share track") {
+                    menuOpen = false
+                    runCatching {
+                        ctx.startActivity(android.content.Intent.createChooser(
+                            android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_TEXT, "${current.title} — ${current.artist}\n$page"),
+                            "Share track",
+                        ))
+                    }
+                }
+            }
+            TrackMenuRow(QtIcons.Info, "View song credits") { menuOpen = false; creditsOpen = true }
+            TrackMenuRow(QtIcons.Timer, "Sleep timer · 15 min") {
+                controller.setSleep(System.currentTimeMillis() + 15 * 60_000L)
+                android.widget.Toast.makeText(ctx, "Sleep timer set for 15 minutes", android.widget.Toast.LENGTH_SHORT).show()
+                menuOpen = false
+            }
+            TrackMenuRow(QtIcons.Timer, "Sleep timer · 30 min") {
+                controller.setSleep(System.currentTimeMillis() + 30 * 60_000L)
+                android.widget.Toast.makeText(ctx, "Sleep timer set for 30 minutes", android.widget.Toast.LENGTH_SHORT).show()
+                menuOpen = false
+            }
+            TrackMenuRow(QtIcons.Close, "Turn off sleep timer") {
+                controller.setSleep(0L)
+                android.widget.Toast.makeText(ctx, "Sleep timer cleared", android.widget.Toast.LENGTH_SHORT).show()
+                menuOpen = false
+            }
+        }
+    }
+
+    if (creditsOpen) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { creditsOpen = false },
+        title = { Text("Song credits") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Title: ${current.title}")
+                Text("Artist / Channel: ${current.artist.ifBlank { "Unknown" }}")
+                if (state.durationMs > 0) Text("Duration: ${Format.duration(state.durationMs / 1000)}")
+                Text("Source: ${if (current.uri.startsWith("http")) "Streaming" else "On-device library"}")
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { creditsOpen = false }) { Text("Close") } },
+    )
 
     if (queueOpen) ModalBottomSheet(
         onDismissRequest = { queueOpen = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
@@ -254,7 +321,19 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(onBack: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
+private fun TrackMenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().pressable(scaleDown = 0.98f, onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun TopBar(onBack: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit, onMore: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(QtIcons.ExpandMore, "Close", onBack)
         Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -262,8 +341,10 @@ private fun TopBar(onBack: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> 
             Text("Music", color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         RoundButton(QtIcons.Lyrics, "Lyrics", onLyrics)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         RoundButton(QtIcons.Equalizer, "Equalizer", onEqualizer)
+        Spacer(Modifier.width(6.dp))
+        RoundButton(QtIcons.MoreVert, "More", onMore)
     }
 }
 
