@@ -61,11 +61,6 @@ import com.edureminder.quicktube.feature.browser.BrowserScreen
 import com.edureminder.quicktube.feature.browser.HistoryScreen
 import com.edureminder.quicktube.feature.browser.SitesScreen
 import com.edureminder.quicktube.feature.home.HomeActions
-import com.edureminder.quicktube.feature.gallery.AlbumScreen
-import com.edureminder.quicktube.feature.gallery.GalleryScreen
-import com.edureminder.quicktube.feature.gallery.ViewerScreen
-import com.edureminder.quicktube.feature.gallery.editor.PhotoEditorScreen
-import com.edureminder.quicktube.player.GalleryPlayerActivity
 import com.edureminder.quicktube.player.FloatingPlayerActivity
 import com.edureminder.quicktube.core.designsystem.LocalBottomBarHidden
 import com.edureminder.quicktube.core.designsystem.QtEasing
@@ -107,7 +102,6 @@ private val tabs = listOf(
     NavTab(HomeRoute, "Music", QtIcons.MusicNote, QtIcons.MusicNote),
     NavTab(StatusSaverRoute, "Status", QtIcons.Downloading, QtIcons.Downloading),
     NavTab(LibraryRoute, "Play", QtIcons.PlayCircleOutline, QtIcons.PlayCircle),
-    NavTab(GalleryRoute, "Gallery", QtIcons.Gallery, QtIcons.GalleryFilled),
     NavTab(SettingsRoute, "Settings", QtIcons.Settings, QtIcons.SettingsFilled),
 )
 
@@ -119,7 +113,6 @@ fun AppNavHost(nav: NavHostController) {
     val backStack by nav.currentBackStackEntryAsState()
     val dest = backStack?.destination
     val onTab = tabs.any { t -> dest?.hierarchy?.any { it.hasRoute(t.route::class) } == true }
-    // A gallery video is already on screen (its own player or picture-in-picture); gallery audio reopens that player.
     val player = koinInject<com.edureminder.quicktube.core.media.PlayerController>()
     val playHistory = koinInject<com.edureminder.quicktube.core.data.PlaybackHistoryRepository>()
     val watchProgress by remember(playHistory) {
@@ -128,12 +121,9 @@ fun AppNavHost(nav: NavHostController) {
         }
     }.collectAsStateWithLifecycle(emptyMap())
     val playing by player.state.collectAsStateWithLifecycle()
-    val galleryId = playing.current?.id?.takeIf { it.startsWith("gallery:") }?.removePrefix("gallery:")?.toLongOrNull()
-    val galleryVideo = galleryId != null && !playing.audioOnly
     // The floating window is showing the video instead.
     val floating by com.edureminder.quicktube.core.playerui.PipState.floating.collectAsStateWithLifecycle()
-    val showMini = !galleryVideo && !floating && dest?.let { d -> !d.hasRoute(PlayerRoute::class) && !d.hasRoute(VideoRoute::class) && !d.hasRoute(GalleryViewerRoute::class) } ?: false
-    // A tab screen can swap the floating bar for its own (the gallery's selection actions).
+    val showMini = !floating && dest?.let { d -> !d.hasRoute(PlayerRoute::class) && !d.hasRoute(VideoRoute::class) } ?: false
     val barHidden = remember { mutableStateOf(false) }
     // The mini player only draws when something is loaded; nothing playing = no space kept for it.
     val miniVisible = showMini && !barHidden.value && playing.current != null
@@ -265,57 +255,8 @@ fun AppNavHost(nav: NavHostController) {
                 LibraryScreen(
                     onOpenDownloading = { nav.navigate(DownloadingRoute) },
                     onOpenPlayer = { nav.navigate(PlayerRoute) { launchSingleTop = true } },
-                    onOpenMedia = { GalleryPlayerActivity.start(context, it) },
                     onOpenSource = ::openUrl,
                     onOpenSaved = { nav.navigate(SavedVideosRoute) },
-                )
-            }
-            composable<GalleryRoute>(
-                enterTransition = QtTransitions.tabEnter, exitTransition = QtTransitions.tabExit,
-                popEnterTransition = QtTransitions.tabEnter, popExitTransition = QtTransitions.tabExit,
-            ) {
-                GalleryScreen(
-                    onOpenAlbum = { nav.navigate(GalleryAlbumRoute(it.bucketId, it.name)) },
-                    onOpenViewer = { nav.navigate(GalleryViewerRoute(it.id)) },
-                    onOpenVideo = { GalleryPlayerActivity.start(context, it.id) },
-                    onOpenAudioFolder = { nav.navigate(GalleryAlbumRoute(it.bucketId, it.name, audio = true)) },
-                    onPickAudios = { add -> nav.navigate(GalleryAudioPickRoute(add)) },
-                    onCollage = { nav.navigate(GalleryCollageRoute(it.joinToString(",") { m -> m.id.toString() })) },
-                )
-            }
-            composable<GalleryAlbumRoute> { e ->
-                val r = e.toRoute<GalleryAlbumRoute>()
-                AlbumScreen(
-                    r.bucketId, r.name, onBack = nav::popBackStack,
-                    onOpenViewer = { nav.navigate(GalleryViewerRoute(it.id, r.bucketId)) },
-                    onOpenVideo = { GalleryPlayerActivity.start(context, it.id) },
-                    audio = r.audio,
-                    onCollage = { nav.navigate(GalleryCollageRoute(it.joinToString(",") { m -> m.id.toString() })) },
-                )
-            }
-            composable<GalleryAudioPickRoute> { e ->
-                com.edureminder.quicktube.feature.gallery.AudioPickerScreen(
-                    e.toRoute<GalleryAudioPickRoute>().add, onBack = nav::popBackStack,
-                    onOpenPlayer = { nav.popBackStack(); GalleryPlayerActivity.start(context, it.id) },
-                )
-            }
-            composable<GalleryViewerRoute>(
-                enterTransition = { fadeIn(tween(220)) + scaleIn(tween(260, easing = QtEasing.EmphasizedDecelerate), initialScale = 0.92f) },
-                exitTransition = { fadeOut(tween(160)) },
-                popEnterTransition = { fadeIn(tween(160)) },
-                popExitTransition = { fadeOut(tween(200)) + scaleOut(tween(220), targetScale = 0.94f) },
-            ) { e ->
-                val r = e.toRoute<GalleryViewerRoute>()
-                ViewerScreen(r.mediaId, r.bucketId, onBack = nav::popBackStack, onOpenVideo = { GalleryPlayerActivity.start(context, it.id) },
-                    onEditPhoto = { nav.navigate(PhotoEditorRoute(it.id)) })
-            }
-            composable<PhotoEditorRoute> { e ->
-                val id = e.toRoute<PhotoEditorRoute>().mediaId
-                PhotoEditorScreen(id, onBack = nav::popBackStack, onCollage = { nav.navigate(GalleryCollageRoute("$id")) })
-            }
-            composable<GalleryCollageRoute> { e ->
-                com.edureminder.quicktube.feature.gallery.editor.CollageScreen(
-                    e.toRoute<GalleryCollageRoute>().ids.split(',').mapNotNull { it.trim().toLongOrNull() }, onBack = nav::popBackStack,
                 )
             }
             composable<SettingsRoute>(
@@ -459,7 +400,7 @@ fun AppNavHost(nav: NavHostController) {
                 .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
         ) {
             if (miniVisible) MiniPlayer(onExpand = {
-                if (galleryId != null) GalleryPlayerActivity.start(context, galleryId) else nav.navigate(PlayerRoute) { launchSingleTop = true }
+                nav.navigate(PlayerRoute) { launchSingleTop = true }
             })
             if (onTab && !barHidden.value && !rail) {
                 FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(4 to activeCount))

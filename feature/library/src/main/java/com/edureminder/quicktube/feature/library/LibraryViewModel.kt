@@ -40,7 +40,6 @@ class LibraryViewModel(
     private val settings: com.edureminder.quicktube.core.data.SettingsRepository,
     private val downloads: DownloadManager,
     private val player: PlayerController,
-    private val gallery: com.edureminder.quicktube.core.data.GalleryRepository,
     history: com.edureminder.quicktube.core.data.PlaybackHistoryRepository,
 ) : ViewModel() {
     val filter = MutableStateFlow(LibraryFilter.ALL)
@@ -92,13 +91,10 @@ class LibraryViewModel(
         player.play(list.map { it.toPlayItem() }, index, audioOnly)
     }
 
-    /**
-     * Opens [task] in the app's main (gallery) player through [onMedia] with its MediaStore id. Files MediaStore can't
-     * see (app-private storage) play in the library's own player instead, through [onFallback].
-     */
-    fun open(task: DownloadTask, onMedia: (Long) -> Unit, onFallback: () -> Unit) = viewModelScope.launch {
-        val id = gallery.mediaIdFor(task.filePath)
-        if (id != null) onMedia(id) else { play(task); onFallback() }
+    /** Opens [task] directly in the app's unified media player. */
+    fun open(task: DownloadTask, onPlayer: () -> Unit) {
+        play(task)
+        onPlayer()
     }
 
     /** Re-adds files already sitting in the download folder (after a reinstall or when copied in). */

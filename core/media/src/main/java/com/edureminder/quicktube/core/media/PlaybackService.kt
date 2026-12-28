@@ -42,7 +42,15 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
             .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Origin" to "https://www.youtube.com",
+                    "Referer" to "https://www.youtube.com/",
+                ),
+            )
         // Songs queued by page address get their stream when the player reaches them (see OnlineAudio).
         val dataSource = ResolvingDataSource.Factory(
             DefaultDataSource.Factory(this, ChunkedHttpDataSource.Factory(http)),
@@ -55,7 +63,19 @@ class PlaybackService : MediaSessionService() {
         val renderers = FallbackRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
-        val sources = SplitStreamSourceFactory(DefaultMediaSourceFactory(dataSource, LongMp4ExtractorsFactory(this)), dataSource)
+        val retryPolicy = object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(4) {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val httpErr = loadErrorInfo.exception as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+                // Don't waste retries on hard 403/404/410 expired URLs so VideoViewModel can immediately re-extract a fresh stream.
+                if (httpErr != null && (httpErr.responseCode == 403 || httpErr.responseCode == 404 || httpErr.responseCode == 410)) {
+                    return C.TIME_UNSET
+                }
+                return super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(4_000L)
+            }
+        }
+        val defaultMediaSource = DefaultMediaSourceFactory(dataSource, LongMp4ExtractorsFactory(this))
+            .setLoadErrorHandlingPolicy(retryPolicy)
+        val sources = SplitStreamSourceFactory(defaultMediaSource, dataSource, retryPolicy)
         // Files next to the playing one are kept ready, so switching between them (the gallery's strip) is instant.
         val preload = NeighbourPreloader(this, sources, renderers).also { preloader = it }
         val player = preload.buildPlayer(ExoPlayer.Builder(this, renderers)
@@ -137,6 +157,7 @@ class PlaybackService : MediaSessionService() {
     private class SplitStreamSourceFactory(
         private val delegate: DefaultMediaSourceFactory,
         private val dataSource: DataSource.Factory,
+        private val retryPolicy: LoadErrorHandlingPolicy,
     ) : MediaSource.Factory {
         override fun setDrmSessionManagerProvider(p: DrmSessionManagerProvider) = apply { delegate.setDrmSessionManagerProvider(p) }
         override fun setLoadErrorHandlingPolicy(p: LoadErrorHandlingPolicy) = apply { delegate.setLoadErrorHandlingPolicy(p) }
@@ -145,7 +166,7 @@ class PlaybackService : MediaSessionService() {
         override fun createMediaSource(mediaItem: MediaItem): MediaSource {
             val audio = mediaItem.requestMetadata.extras?.getString(EXTRA_AUDIO_URI)
             if (audio.isNullOrBlank()) return delegate.createMediaSource(mediaItem)
-            val progressive = ProgressiveMediaSource.Factory(dataSource)
+            val progressive = ProgressiveMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(retryPolicy)
             // The default factory keeps the item's caption tracks (YouTube plays video and audio as separate streams).
             val video = if (mediaItem.localConfiguration?.subtitleConfigurations.isNullOrEmpty()) progressive.createMediaSource(mediaItem)
             else delegate.createMediaSource(mediaItem)

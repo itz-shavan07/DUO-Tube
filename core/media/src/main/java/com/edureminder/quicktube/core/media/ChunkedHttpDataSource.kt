@@ -31,14 +31,39 @@ class ChunkedHttpDataSource(
         if (!chunking) return upstream.open(dataSpec)
         position = dataSpec.position
         end = if (dataSpec.length != C.LENGTH_UNSET.toLong()) position + dataSpec.length else C.LENGTH_UNSET.toLong()
-        openChunk()
-        return if (end != C.LENGTH_UNSET.toLong()) end - position else C.LENGTH_UNSET.toLong()
+        return try {
+            openChunk()
+            if (end != C.LENGTH_UNSET.toLong()) end - position else C.LENGTH_UNSET.toLong()
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            if (e.responseCode == 416 || e.responseCode == 400) {
+                // Server rejected bounded range request; fall back cleanly to the caller's original DataSpec.
+                runCatching { upstream.close() }
+                chunking = false
+                upstream.open(dataSpec)
+            } else {
+                throw e
+            }
+        }
     }
 
     private fun openChunk() {
         val s = spec!!
         val len = if (end == C.LENGTH_UNSET.toLong()) chunkSize else minOf(chunkSize, end - position)
-        upstream.open(s.buildUpon().setPosition(position).setLength(len).build())
+        var attempt = 0
+        while (true) {
+            try {
+                upstream.open(s.buildUpon().setPosition(position).setLength(len).build())
+                break
+            } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                if (e.responseCode in 500..599 && attempt < 2) {
+                    runCatching { upstream.close() }
+                    attempt++
+                    Thread.sleep(250L * attempt)
+                } else {
+                    throw e
+                }
+            }
+        }
         if (end == C.LENGTH_UNSET.toLong()) {
             upstream.responseHeaders.entries.firstOrNull { it.key.equals("Content-Range", true) }
                 ?.value?.firstOrNull()?.substringAfter('/')?.toLongOrNull()?.let { end = it }

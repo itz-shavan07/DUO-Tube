@@ -33,6 +33,8 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import com.edureminder.quicktube.core.playerui.PipState
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +76,16 @@ class MainActivity : ComponentActivity() {
         player.connect()
         if (savedInstanceState == null) pendingIntent = intent
         setContent {
+            val loadedSettings by settings.settings.collectAsStateWithLifecycle(initialValue = null)
+            val s = loadedSettings
+            if (s == null) {
+                // Keep a blank themed surface until DataStore emits so protected content never flashes on cold start.
+                AppTheme(AppSettings()) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                }
+                return@setContent
+            }
+
             var showWelcome by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 val current = settings.current()
@@ -84,7 +96,6 @@ class MainActivity : ComponentActivity() {
                     settings.update { it.copy(onboarded = true) }
                 }
             }
-            val s by settings.settings.collectAsStateWithLifecycle(AppSettings())
             val nav = rememberNavController()
             val dark = s.isDark()
             // Again after rotation too (full-screen video): it resets the bars' style.
@@ -102,17 +113,23 @@ class MainActivity : ComponentActivity() {
                 }
                 onDispose {}
             }
-            var appLockLocked by remember { mutableStateOf(true) }
-            var backgroundedAtMs by remember { mutableStateOf(0L) }
+
+            val currentSettings by rememberUpdatedState(s)
+            var appLockLocked by rememberSaveable { mutableStateOf(s.appLockEnabled && !s.vaultPin.isNullOrBlank()) }
+            var unlockedOnceThisSession by rememberSaveable { mutableStateOf(!(s.appLockEnabled && !s.vaultPin.isNullOrBlank())) }
+            var backgroundedAtMs by rememberSaveable { mutableStateOf(0L) }
+            val currentBgAt by rememberUpdatedState(backgroundedAtMs)
+
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                 backgroundedAtMs = System.currentTimeMillis()
             }
             androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+                val latest = currentSettings
                 if (com.edureminder.quicktube.core.common.SecurityValidators.shouldLockOnResume(
-                        enabled = s.appLockEnabled,
-                        hasPin = !s.vaultPin.isNullOrBlank(),
-                        backgroundedAtMs = backgroundedAtMs,
-                        timeoutSec = s.appLockTimeoutSec,
+                        enabled = latest.appLockEnabled,
+                        hasPin = !latest.vaultPin.isNullOrBlank(),
+                        backgroundedAtMs = currentBgAt,
+                        timeoutSec = latest.appLockTimeoutSec,
                         nowMs = System.currentTimeMillis(),
                     )
                 ) {
@@ -120,8 +137,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(s.appLockEnabled, s.vaultPin) {
-                if (!s.appLockEnabled || s.vaultPin.isNullOrBlank()) appLockLocked = false
+                if (!s.appLockEnabled || s.vaultPin.isNullOrBlank()) {
+                    appLockLocked = false
+                    unlockedOnceThisSession = true
+                }
             }
+
+            val mustShowLock = s.appLockEnabled && !s.vaultPin.isNullOrBlank() && appLockLocked
             AppTheme(s) {
                 LaunchUpdateChecker(BuildConfig.VERSION_NAME)
                 // Back on the first screen: leave like the home button would. Handled here (registered before the
@@ -129,21 +151,25 @@ class MainActivity : ComponentActivity() {
                 // animate with its shrinking "back to home" card.
                 androidx.activity.compose.BackHandler { moveTaskToBack(true) }
                 Box(Modifier.fillMaxSize()) {
-                    AppNavHost(nav)
-                    if (showWelcome) WelcomeScreen()
-                    if (s.appLockEnabled && !s.vaultPin.isNullOrBlank() && appLockLocked && !showWelcome) {
+                    if (unlockedOnceThisSession) {
+                        AppNavHost(nav)
+                    }
+                    if (showWelcome && !mustShowLock) WelcomeScreen()
+                    if (mustShowLock) {
                         com.edureminder.quicktube.ui.AppLockOverlay(
                             settings = s,
                             settingsRepo = settings,
                             onUnlock = {
                                 appLockLocked = false
+                                unlockedOnceThisSession = true
                                 backgroundedAtMs = System.currentTimeMillis()
                             },
                         )
                     }
                 }
             }
-            LaunchedEffect(pendingIntent) {
+            LaunchedEffect(pendingIntent, mustShowLock) {
+                if (mustShowLock) return@LaunchedEffect
                 val i = pendingIntent ?: return@LaunchedEffect
                 pendingIntent = null
                 // Expanded from the floating window: the video's page if it's still open, else the full player.

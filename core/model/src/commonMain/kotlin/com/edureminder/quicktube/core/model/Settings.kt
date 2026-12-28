@@ -40,6 +40,19 @@ enum class IconStylePreference(val label: String) {
     MINIMAL("Minimal"),
 }
 
+enum class VaultAuthMode(val label: String) {
+    PIN("4-Digit PIN"),
+    PATTERN("Pattern Lock"),
+    NUMERIC("Numeric Code"),
+    PASSWORD("Password"),
+}
+
+enum class AnimationIntensity(val label: String) {
+    NORMAL("Normal"),
+    SUBTLE("Subtle"),
+    REDUCED("Reduced / Off"),
+}
+
 /** What the player does when a video ends (Settings → Player, and the player's own mode menu). */
 enum class VideoEndMode(val label: String) {
     REPEAT_ALL("Play the next video"), AUTOPLAY_OFF("Stop"), REPEAT_ONE("Repeat the video"), SHUFFLE("Play a random video")
@@ -91,7 +104,7 @@ data class AppSettings(
     val defaultQuality: String = "ASK",
     /** Skip sponsor segments, intros and self-promotion in YouTube videos (SponsorBlock, community-made). */
     val sponsorBlock: Boolean = true,
-    /** Gallery folders pinned to the top of Albums and Audios (bucket ids, most recently pinned first). */
+    /** Legacy folder ids (kept for safe settings compatibility). */
     val pinnedFolders: List<Long> = emptyList(),
     /** A video's sound keeps playing after leaving the app when it doesn't go to picture-in-picture. */
     val backgroundPlay: Boolean = false,
@@ -118,7 +131,7 @@ data class AppSettings(
     val vaultLockoutUntilMs: Long = 0L,
     /** Saved music player equalizer preset, per-band levels (mB), and bass boost strength (0..1000). */
     val equalizerSettings: EqualizerSettings = EqualizerSettings(),
-    /** Lock the entire app with the Vault PIN / biometrics on launch and after background timeout. */
+    /** Lock the entire app with the Vault credential / biometrics on launch and after background timeout. */
     val appLockEnabled: Boolean = false,
     /** Seconds spent in background before App Lock re-engages (0 = immediately). */
     val appLockTimeoutSec: Int = 0,
@@ -144,8 +157,18 @@ data class AppSettings(
     val youtubeAccountAvatar: String = "",
     /** Prefer personalized YouTube Account Feed (FEwhat_to_watch) when connected. */
     val youtubeAccountFeedEnabled: Boolean = true,
-    /** Encrypt newly vaulted files at rest using hardware-backed VaultCrypto AES-256-GCM. */
-    val vaultEncryptFiles: Boolean = false,
+    /** Encrypt newly vaulted files at rest using hardware-backed security. */
+    val vaultEncryptFiles: Boolean = true,
+    /** Active Vault / App Lock credential mode. */
+    val vaultAuthMode: VaultAuthMode = VaultAuthMode.PIN,
+    /** Salted hash of the 16-character Vault recovery key. */
+    val vaultRecoveryHash: String? = null,
+    /** Optional recovery security question configured by user. */
+    val vaultSecurityQuestion: String = "",
+    /** Salted hash of normalized security question answer. */
+    val vaultSecurityAnswerHash: String? = null,
+    /** App-wide micro-animation intensity preset. */
+    val animationIntensity: AnimationIntensity = AnimationIntensity.NORMAL,
 )
 
 /** Search engine choices for the built-in browser address bar. */

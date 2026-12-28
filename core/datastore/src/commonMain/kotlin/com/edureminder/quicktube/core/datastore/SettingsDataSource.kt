@@ -84,6 +84,11 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val ytAvatar = stringPreferencesKey("yt_account_avatar")
         val ytFeedEnabled = booleanPreferencesKey("yt_account_feed_enabled")
         val vaultEncryptFiles = booleanPreferencesKey("vault_encrypt_files")
+        val vaultAuthMode = stringPreferencesKey("vault_auth_mode")
+        val vaultRecoveryHash = stringPreferencesKey("vault_recovery_hash")
+        val vaultSecurityQuestion = stringPreferencesKey("vault_security_question")
+        val vaultSecurityAnswerHash = stringPreferencesKey("vault_security_answer_hash")
+        val animationIntensity = stringPreferencesKey("animation_intensity")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -162,6 +167,11 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.ytAvatar] = s.youtubeAccountAvatar
             p[K.ytFeedEnabled] = s.youtubeAccountFeedEnabled
             p[K.vaultEncryptFiles] = s.vaultEncryptFiles
+            p[K.vaultAuthMode] = s.vaultAuthMode.name
+            if (s.vaultRecoveryHash == null) p.remove(K.vaultRecoveryHash) else p[K.vaultRecoveryHash] = s.vaultRecoveryHash!!
+            p[K.vaultSecurityQuestion] = s.vaultSecurityQuestion
+            if (s.vaultSecurityAnswerHash == null) p.remove(K.vaultSecurityAnswerHash) else p[K.vaultSecurityAnswerHash] = s.vaultSecurityAnswerHash!!
+            p[K.animationIntensity] = s.animationIntensity.name
         }
     }
 
@@ -236,7 +246,16 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         youtubeAccountHandle = p[K.ytHandle] ?: "",
         youtubeAccountAvatar = p[K.ytAvatar] ?: "",
         youtubeAccountFeedEnabled = p[K.ytFeedEnabled] ?: true,
-        vaultEncryptFiles = p[K.vaultEncryptFiles] ?: false,
+        vaultEncryptFiles = p[K.vaultEncryptFiles] ?: true,
+        vaultAuthMode = p[K.vaultAuthMode]?.let {
+            runCatching { com.edureminder.quicktube.core.model.VaultAuthMode.valueOf(it) }.getOrNull()
+        } ?: com.edureminder.quicktube.core.model.VaultAuthMode.PIN,
+        vaultRecoveryHash = p[K.vaultRecoveryHash],
+        vaultSecurityQuestion = p[K.vaultSecurityQuestion] ?: "",
+        vaultSecurityAnswerHash = p[K.vaultSecurityAnswerHash],
+        animationIntensity = p[K.animationIntensity]?.let {
+            runCatching { com.edureminder.quicktube.core.model.AnimationIntensity.valueOf(it) }.getOrNull()
+        } ?: com.edureminder.quicktube.core.model.AnimationIntensity.NORMAL,
     )
 }
 
