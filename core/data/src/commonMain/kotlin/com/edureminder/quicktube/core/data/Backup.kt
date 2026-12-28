@@ -153,4 +153,14 @@ class BackupManager(
         if (b.settings.isNotEmpty()) settings.update { BackupFile.applySettings(it, b.settings) }
         return b
     }
+
+    /** Exports an AES-256-GCM passphrase-encrypted `.duobak` backup payload. */
+    suspend fun exportEncrypted(passphrase: String): String =
+        com.edureminder.quicktube.core.common.BackupCrypto.encrypt(export(), passphrase)
+
+    /** Imports either an encrypted `.duobak` payload (requires passphrase) or rejects mismatched format. */
+    suspend fun importEncrypted(payload: String, passphrase: String): BackupFile {
+        val plain = com.edureminder.quicktube.core.common.BackupCrypto.decrypt(payload, passphrase)
+        return import(plain)
+    }
 }
