@@ -136,6 +136,12 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
             item { GroupLabel("Browser & network") }
             item {
                 QtCard {
+                    NavRow(QtIcons.Search, "Browser search engine", s.browserSearchEngine.label, tint = ShieldGreen) {
+                        val all = com.edureminder.quicktube.core.model.SearchEngine.entries
+                        val next = all[(all.indexOf(s.browserSearchEngine) + 1) % all.size]
+                        vm.update { it.copy(browserSearchEngine = next) }
+                    }
+                    RowDivider()
                     NavRow(QtIcons.Shield, "HTTPS-only network policy", "System CAs only · cleartext disabled by default", tint = ShieldGreen, onClick = {})
                     RowDivider()
                     NavRow(QtIcons.Delete, "Clear website data", "Remove saved cookies and WebView local storage", tint = PrivacyAmber) {

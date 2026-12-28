@@ -109,6 +109,7 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
     var queueOpen by remember { mutableStateOf(false) }
     var saveOpen by remember { mutableStateOf(false) }
     var eqOpen by remember { mutableStateOf(false) }
+    var lyricsOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0E0E10))) {
         // Blurred cover behind everything (Android 12+ blurs; older phones get a soft, dimmed copy), tinted by its own colour.
@@ -122,6 +123,7 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             TopBar(
                 onBack = onBack,
+                onLyrics = { lyricsOpen = true },
                 onEqualizer = { eqOpen = true },
                 onDownload = { current.historyKey?.let(sheet::open) },
                 onSave = { saveOpen = true }.takeIf { current.historyKey != null },
@@ -196,6 +198,13 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
     }
 
     if (eqOpen) EqualizerSheet(controller.audioSessionId) { eqOpen = false }
+    if (lyricsOpen) LyricsSheet(
+        mediaUri = current.uri,
+        positionMs = state.positionMs,
+        accent = base,
+        onSeek = controller::seekTo,
+        onDismiss = { lyricsOpen = false },
+    )
 
     val page = current.historyKey
     if (saveOpen && page != null) com.edureminder.quicktube.core.playerui.SaveToPlaylistSheet(
@@ -239,13 +248,15 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(onBack: () -> Unit, onEqualizer: () -> Unit, onDownload: () -> Unit, onSave: (() -> Unit)?) {
+private fun TopBar(onBack: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit, onDownload: () -> Unit, onSave: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(QtIcons.ExpandMore, "Close", onBack)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("PLAYING FROM", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             Text("Music", color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
+        RoundButton(QtIcons.Lyrics, "Lyrics", onLyrics)
+        Spacer(Modifier.width(8.dp))
         RoundButton(QtIcons.Equalizer, "Equalizer", onEqualizer)
         Spacer(Modifier.width(8.dp))
         if (onSave != null) { RoundButton(QtIcons.PlaylistAdd, "Save to playlist", onSave); Spacer(Modifier.width(8.dp)) }
@@ -445,5 +456,5 @@ private fun dominant(b: Bitmap): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
-private fun Color.lighten() = Color(red + (1 - red) * 0.45f, green + (1 - green) * 0.45f, blue + (1 - blue) * 0.45f)
+internal fun Color.lighten() = Color(red + (1 - red) * 0.45f, green + (1 - green) * 0.45f, blue + (1 - blue) * 0.45f)
 private fun Color.darken() = Color(red * 0.6f, green * 0.6f, blue * 0.6f)

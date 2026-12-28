@@ -89,7 +89,20 @@ data class AppSettings(
     val appLockEnabled: Boolean = false,
     /** Seconds spent in background before App Lock re-engages (0 = immediately). */
     val appLockTimeoutSec: Int = 0,
+    /** Search engine used when typing queries in the built-in browser address bar. */
+    val browserSearchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
 )
+
+/** Search engine choices for the built-in browser address bar. */
+enum class SearchEngine(val label: String, val baseUrl: String) {
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com/?kp=1&q="),
+    BRAVE("Brave Search", "https://search.brave.com/search?safesearch=strict&q="),
+    STARTPAGE("Startpage", "https://www.startpage.com/do/search?prfe=default&query="),
+    GOOGLE("Google", "https://www.google.com/search?safe=active&q="),
+    ;
+
+    fun searchUrl(query: String): String = baseUrl + java.net.URLEncoder.encode(query, Charsets.UTF_8.name())
+}
 
 /** Saved equalizer state: [presetIndex] is -1 when custom bands are adjusted. */
 data class EqualizerSettings(
