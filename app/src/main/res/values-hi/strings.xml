@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">DUO Tube</string>
+    <string name="share_label">DUO Tube से डाउनलोड करें</string>
+    <string name="welcome_title">DUO Tube में आपका स्वागत है</string>
+    <string name="welcome_message">आपका मीडिया, आपकी प्राइवेसी, आपका कंट्रोल।</string>
+    <string name="tile_quick_open">DUO Tube खोलें</string>
+</resources>

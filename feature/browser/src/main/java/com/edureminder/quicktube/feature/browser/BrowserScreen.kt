@@ -225,10 +225,16 @@ fun BrowserScreen(
     onBulk: ((name: String, links: List<String>) -> Unit)? = null,
 ) {
     val vm = koinViewModel<BrowserViewModel>(key = stateKey)
+    val settingsRepo = koinInject<com.edureminder.quicktube.core.data.SettingsRepository>()
+    val appSettings by settingsRepo.settings.collectAsStateWithLifecycle(com.edureminder.quicktube.core.model.AppSettings())
     val fetcher = remember { PageFetcher() }
     var privateMode by remember { mutableStateOf(false) }
     var shieldEnabled by remember { mutableStateOf(true) }
     var blockedTrackers by remember { mutableIntStateOf(0) }
+    var desktopMode by remember { mutableStateOf(false) }
+    var mobileUserAgent by remember { mutableStateOf<String?>(null) }
+    var finding by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
     val currentPrivateMode by rememberUpdatedState(privateMode)
     val currentShieldEnabled by rememberUpdatedState(shieldEnabled)
     LaunchedEffect(Unit) { vm.autoDownload = autoDownload; vm.pageFetch = fetcher::fetch; vm.apiFetch = fetcher::fetchWith }
@@ -264,6 +270,7 @@ fun BrowserScreen(
     BackHandler {
         when {
             customView != null -> webView?.webChromeClient?.onHideCustomView()
+            finding -> { finding = false; findQuery = ""; webView?.clearMatches() }
             editing -> editing = false
             webView?.canGoBack() == true -> webView?.goBack()
             else -> onClose()
@@ -291,7 +298,7 @@ fun BrowserScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = {
                             val t = address.text.trim()
-                            webView?.loadUrl(if (Urls.looksLikeUrl(t)) Urls.normalize(t) else Urls.googleSearch(t).let { if (it.contains("?")) "$it&safe=active" else "$it?safe=active" })
+                            webView?.loadUrl(if (Urls.looksLikeUrl(t)) Urls.normalize(t) else appSettings.browserSearchEngine.searchUrl(t))
                             editing = false
                         }),
                     )
@@ -309,6 +316,7 @@ fun BrowserScreen(
                             Text(
                                 buildString {
                                     if (privateMode) append("Private · ")
+                                    if (desktopMode) append("Desktop · ")
                                     append(Urls.host(ui.url).orEmpty())
                                     if (blockedTrackers > 0 && shieldEnabled) append(" · $blockedTrackers blocked")
                                 },
@@ -323,6 +331,26 @@ fun BrowserScreen(
                 Box {
                     QtIconButton(QtIcons.MoreVert, "More", { menu = true })
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text(if (desktopMode) "Desktop site: ON" else "Desktop site: OFF") }, leadingIcon = {
+                            Icon(QtIcons.Public, null, tint = if (desktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }, onClick = {
+                            desktopMode = !desktopMode
+                            webView?.apply {
+                                val desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+                                settings.userAgentString = if (desktopMode) desktopUa else (mobileUserAgent ?: browserUserAgent(settings.userAgentString))
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                vm.userAgent = settings.userAgentString
+                                reload()
+                            }
+                            menu = false
+                        })
+                        DropdownMenuItem(text = { Text("Find in page") }, leadingIcon = {
+                            Icon(QtIcons.Search, null)
+                        }, onClick = {
+                            finding = true
+                            menu = false
+                        })
                         DropdownMenuItem(text = { Text(if (privateMode) "Private mode: ON" else "Private mode: OFF") }, leadingIcon = {
                             Icon(QtIcons.Lock, null, tint = if (privateMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         }, onClick = {
@@ -380,6 +408,31 @@ fun BrowserScreen(
                     }
                 }
             }
+            AnimatedVisibility(finding) {
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextField(
+                        value = findQuery,
+                        onValueChange = { q ->
+                            findQuery = q
+                            if (q.isEmpty()) webView?.clearMatches() else webView?.findAllAsync(q)
+                        },
+                        placeholder = { Text("Find in page") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            if (findQuery.isNotEmpty()) webView?.findNext(true)
+                        }),
+                    )
+                    QtIconButton(QtIcons.ExpandMore, "Next match", { if (findQuery.isNotEmpty()) webView?.findNext(true) })
+                    QtIconButton(QtIcons.Close, "Close find", { finding = false; findQuery = ""; webView?.clearMatches() })
+                }
+            }
             if (ui.progress in 1..99) LinearProgressIndicator(progress = { ui.progress / 100f }, modifier = Modifier.fillMaxWidth())
             AndroidView(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -407,6 +460,7 @@ fun BrowserScreen(
                             if (silent) WebViewCompat.addDocumentStartJavaScript(this, SILENT_JS, setOf("*"))
                         }
                         vm.userAgent = settings.userAgentString
+                        mobileUserAgent = settings.userAgentString
                         addJavascriptInterface(object {
                             @JavascriptInterface
                             fun report(json: String) {

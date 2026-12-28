@@ -72,6 +72,7 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val equalizerSettings = stringPreferencesKey("equalizer_settings")
         val appLockEnabled = booleanPreferencesKey("app_lock_enabled")
         val appLockTimeoutSec = intPreferencesKey("app_lock_timeout_sec")
+        val browserSearchEngine = stringPreferencesKey("browser_search_engine")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -138,6 +139,7 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.equalizerSettings] = s.equalizerSettings.encode()
             p[K.appLockEnabled] = s.appLockEnabled
             p[K.appLockTimeoutSec] = s.appLockTimeoutSec.coerceIn(0, 3600)
+            p[K.browserSearchEngine] = s.browserSearchEngine.name
         }
     }
 
@@ -191,6 +193,9 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         equalizerSettings = com.edureminder.quicktube.core.model.EqualizerSettings.decode(p[K.equalizerSettings]),
         appLockEnabled = p[K.appLockEnabled] ?: false,
         appLockTimeoutSec = (p[K.appLockTimeoutSec] ?: 0).coerceIn(0, 3600),
+        browserSearchEngine = p[K.browserSearchEngine]?.let {
+            runCatching { com.edureminder.quicktube.core.model.SearchEngine.valueOf(it) }.getOrNull()
+        } ?: com.edureminder.quicktube.core.model.SearchEngine.DUCKDUCKGO,
     )
 }
 
