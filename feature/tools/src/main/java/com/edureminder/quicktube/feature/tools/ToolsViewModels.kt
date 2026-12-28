@@ -51,16 +51,77 @@ class VaultViewModel(
     val items = library.downloads.map { l -> l.filter { it.inVault && it.status == DownloadStatus.COMPLETED } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val pin = settings.settings.map { it.vaultPin }.stateIn(viewModelScope, SharingStarted.Eagerly, "loading")
+    val appSettings = settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, com.edureminder.quicktube.core.model.AppSettings())
     private val _unlocked = MutableStateFlow(false)
     val unlocked: StateFlow<Boolean> = _unlocked
 
-    fun setPin(p: String) = viewModelScope.launch { settings.update { it.copy(vaultPin = PinHash.hash(p)) }; _unlocked.value = true }
-    fun tryUnlock(p: String): Boolean = PinHash.matches(p, pin.value).also { ok ->
-        if (!ok) return@also
+    fun setPin(p: String) = viewModelScope.launch {
+        settings.update {
+            it.copy(
+                vaultPin = PinHash.hash(p),
+                vaultFailedAttempts = 0,
+                vaultLockoutUntilMs = 0L,
+            )
+        }
         _unlocked.value = true
-        // A PIN saved before hashing is converted now that it's known.
-        if (!PinHash.isHashed(pin.value.orEmpty())) viewModelScope.launch { settings.update { it.copy(vaultPin = PinHash.hash(p)) } }
     }
+
+    fun changePin(newPin: String) = viewModelScope.launch {
+        settings.update {
+            it.copy(
+                vaultPin = PinHash.hash(newPin),
+                vaultFailedAttempts = 0,
+                vaultLockoutUntilMs = 0L,
+            )
+        }
+    }
+
+    fun remainingLockoutMs(nowMs: Long = System.currentTimeMillis()): Long =
+        (appSettings.value.vaultLockoutUntilMs - nowMs).coerceAtLeast(0L)
+
+    fun tryUnlock(p: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (remainingLockoutMs(now) > 0L) return false
+        val stored = pin.value
+        val ok = PinHash.matches(p, stored)
+        if (ok) {
+            _unlocked.value = true
+            val needsUpgrade = stored != null && !PinHash.isStrongHash(stored)
+            viewModelScope.launch {
+                settings.update {
+                    it.copy(
+                        vaultPin = if (needsUpgrade) PinHash.hash(p) else it.vaultPin,
+                        vaultFailedAttempts = 0,
+                        vaultLockoutUntilMs = 0L,
+                    )
+                }
+            }
+            return true
+        }
+        val nextAttempts = appSettings.value.vaultFailedAttempts + 1
+        val cooldown = PinHash.lockoutDurationMs(nextAttempts)
+        viewModelScope.launch {
+            settings.update {
+                it.copy(
+                    vaultFailedAttempts = nextAttempts,
+                    vaultLockoutUntilMs = if (cooldown > 0L) now + cooldown else 0L,
+                )
+            }
+        }
+        return false
+    }
+
+    fun unlockWithBiometric() {
+        _unlocked.value = true
+        viewModelScope.launch {
+            settings.update { it.copy(vaultFailedAttempts = 0, vaultLockoutUntilMs = 0L) }
+        }
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) = viewModelScope.launch {
+        settings.update { it.copy(vaultBiometricEnabled = enabled) }
+    }
+
     fun lock() { _unlocked.value = false }
     fun unlockItems(ids: List<Long>) = viewModelScope.launch { library.setVault(ids, false) }
     fun delete(ids: List<Long>) = viewModelScope.launch { library.moveToTrash(ids) }

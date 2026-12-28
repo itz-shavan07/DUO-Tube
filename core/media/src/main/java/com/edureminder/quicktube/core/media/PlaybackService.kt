@@ -72,17 +72,42 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player)
             .setSessionActivity(PendingIntent.getActivity(this, 7, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setCallback(object : MediaSession.Callback {
-                // Controllers strip the URI; restore it from request metadata.
+                // Controllers strip the URI; restore it from request metadata only when allowed for the caller.
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
                     mediaItems: MutableList<MediaItem>,
-                ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
-                    mediaItems.map { item ->
-                        val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
-                        item.buildUpon().setUri(uri).setSubtitleConfigurations(subtitlesOf(item)).build()
-                    }.toMutableList(),
-                )
+                ): ListenableFuture<MutableList<MediaItem>> {
+                    val trusted = controller.packageName == packageName || controller.uid == android.os.Process.myUid()
+                    val safeItems = mediaItems.mapNotNull { item ->
+                        val rawUri = (item.requestMetadata.mediaUri ?: item.localConfiguration?.uri)?.toString()
+                        if (!com.edureminder.quicktube.core.common.SecurityValidators.isAllowedMediaUri(rawUri, trusted)) {
+                            return@mapNotNull null
+                        }
+                        val sanitizedExtras = item.requestMetadata.extras?.let { src ->
+                            Bundle(src).apply {
+                                getString(EXTRA_AUDIO_URI)?.let { audio ->
+                                    if (!com.edureminder.quicktube.core.common.SecurityValidators.isAllowedMediaUri(audio, trusted)) {
+                                        remove(EXTRA_AUDIO_URI)
+                                    }
+                                }
+                                getString(EXTRA_SUBTITLE_URI)?.let { sub ->
+                                    if (!com.edureminder.quicktube.core.common.SecurityValidators.isAllowedMediaUri(sub, trusted)) {
+                                        remove(EXTRA_SUBTITLE_URI)
+                                    }
+                                }
+                            }
+                        }
+                        val reqMeta = item.requestMetadata.buildUpon().setExtras(sanitizedExtras).build()
+                        val rebuilt = item.buildUpon()
+                            .setUri(rawUri)
+                            .setRequestMetadata(reqMeta)
+                            .setSubtitleConfigurations(if (trusted) subtitlesOf(item) else emptyList())
+                            .build()
+                        rebuilt
+                    }.toMutableList()
+                    return Futures.immediateFuture(safeItems)
+                }
             })
             .build()
     }

@@ -65,4 +65,12 @@ class BrowserContentFilterTest {
         assertNull(safeBridgeHttpUrl("https://example.com/" + "x".repeat(4100)))
         assertNull(safeBridgeHttpUrl("not a url"))
     }
+
+    @Test
+    fun blocksCommonTrackerDomains() {
+        assertTrue(isBlockedTrackerUrl("https://www.google-analytics.com/collect"))
+        assertTrue(isBlockedTrackerUrl("https://ad.doubleclick.net/pixel"))
+        assertFalse(isBlockedTrackerUrl("https://youtube.com/watch?v=abc"))
+        assertFalse(isBlockedTrackerUrl("https://notdoubleclick.net/app"))
+    }
 }

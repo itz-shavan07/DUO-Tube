@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <external-path name="external" path="." />
-    <files-path name="internal" path="." />
-    <cache-path name="cache" path="." />
+    <!-- Never expose internal files-dir (vault, databases, datastore, WebView data) or full cache root. -->
+    <external-path name="downloads" path="Download/" />
+    <external-path name="movies" path="Movies/" />
+    <external-path name="music" path="Music/" />
+    <external-path name="pictures" path="Pictures/" />
+    <external-path name="dcim" path="DCIM/" />
+    <external-files-path name="app_downloads" path="Download/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

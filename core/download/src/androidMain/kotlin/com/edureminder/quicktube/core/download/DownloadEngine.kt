@@ -615,7 +615,7 @@ internal class DownloadEngine(
                 else -> false
             }
         }.onFailure { android.util.Log.w("DownloadEngine", "Branding failed: $it") }.getOrDefault(false)
-        android.util.Log.i("DownloadEngine", "Branded ${file.name}: $ok in ${System.currentTimeMillis() - started} ms")
+        android.util.Log.i("DownloadEngine", "Media branding ok=$ok in ${System.currentTimeMillis() - started} ms")
     }
 
     private fun publishFile(src: File, target: File): File {

@@ -10,23 +10,27 @@ The current DUO Tube build does not include analytics or crash-reporting SDKs. T
 
 Network requests may occur when the user searches, opens websites, requests media information, or uses media-related features. Extraction and media operations may contact the selected website, provider, or third-party service. Those services may process request information according to their own policies.
 
-User-directed HTTP links are supported in relevant browser/downloader flows. HTTPS pages block mixed-content subresources, and WebView SSL errors are cancelled. Global cleartext compatibility and related security trade-offs are documented in the project readiness review.
+HTTPS is enforced by default through `network_security_config.xml` (`cleartextTrafficPermitted="false"`, system CAs only). Embedded `yt-dlp` extraction enforces TLS certificate validation (the legacy `--no-check-certificates` flag has been removed). In WebViews, HTTPS pages block mixed-content subresources, WebView SSL errors are cancelled, and the built-in Privacy Shield blocks known third-party ad/tracker domains by default.
 
 ## Voice search
 
 Voice search uses Android's system speech-recognition service. Depending on the device and configured provider, recognition may process audio on-device or remotely. DUO Tube does not record or store voice audio. Microphone permission is requested when the user invokes voice search.
 
-## Permissions and media
+## Permissions, Vault, and updates
 
-Permissions are requested for relevant features and user actions. Media/gallery access is used for the related media features. The app does not include an in-app APK installer/update permission flow; update information links to the official releases page.
+Permissions are requested for relevant features and user actions. Media/gallery access is used for the related media features. `FileProvider` paths are narrowed to user media folders and an isolated update cache directory; private internal storage, databases, DataStore, and Vault files are never exposed.
+
+Vault PINs are hashed with pure-JVM PBKDF2-HMAC-SHA256 (with transparent migration from legacy hashes), protected by persistent exponential lockout backoff, optional biometric unlock, background auto-lock, and `FLAG_SECURE` screenshot/recents blocking.
+
+If an in-app update APK is downloaded from official GitHub Releases (`REQUEST_INSTALL_PACKAGES`), redirects are validated to remain on HTTPS GitHub release hosts, downloads are size-bounded, optional SHA-256 checksums are verified, and the APK signing certificate must match the installed app before launching the system installer.
 
 ## Playback controls
 
-The exported MediaSession supports external playback controls. Access behavior depends on Android/Media3 controller trust and platform policy.
+The exported `MediaSession` supports external playback controls. Untrusted external controllers are restricted to validated `http`/`https` URIs and cannot inject local `file://` or `content://` URIs or side-loaded stream extras.
 
 ## WebView and residual risks
 
-WebView JavaScript bridges are used for media-related page processing. These bridges and URL/content filtering are security-review areas. Safe Browsing and relevant WebView restrictions are enabled, but filters cannot reliably classify every image/video or every page behavior hosted by an allowed site.
+WebView file/content access is explicitly disabled, `intent:` URIs are sanitized (`component`/`selector` stripped, `CATEGORY_BROWSABLE` enforced, own-package targets blocked), and fallback URLs are validated to safe HTTP(S) destinations. WebView JavaScript bridges validate URL schemes and lengths, though bridges and URL/content filtering remain ongoing security-review areas. Users can also enable Private mode in the browser menu to avoid saving browsing history or flushing cookies.
 
 ## Data choices and user responsibility
 

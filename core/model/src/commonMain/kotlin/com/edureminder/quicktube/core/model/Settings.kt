@@ -73,6 +73,16 @@ data class AppSettings(
     val analyticsEnabled: Boolean = false,
     /** How captions look in the players. */
     val captionStyle: CaptionStyle = CaptionStyle(),
+    /** Block screenshots and recents preview across the whole app (FLAG_SECURE). Vault is always protected. */
+    val screenshotProtection: Boolean = false,
+    /** Lock Vault automatically when the app moves to the background. */
+    val vaultAutoLockOnBackground: Boolean = true,
+    /** Allow unlocking Vault using device biometric / screen lock credentials. */
+    val vaultBiometricEnabled: Boolean = false,
+    /** Persistent count of consecutive wrong Vault PIN entries for brute-force lockout. */
+    val vaultFailedAttempts: Int = 0,
+    /** Epoch ms until which Vault PIN entry is temporarily locked after repeated failures. */
+    val vaultLockoutUntilMs: Long = 0L,
 )
 
 /** Caption look: [size] scales the base text size; [position] 0 = top of the video … 1 = bottom. Colors are ARGB. */

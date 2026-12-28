@@ -53,6 +53,12 @@ internal fun browserUserAgent(webViewUa: String): String =
 internal fun WebView.applyBrowserSettings() {
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
+    settings.allowFileAccess = false
+    settings.allowContentAccess = false
+    @Suppress("DEPRECATION")
+    settings.allowFileAccessFromFileURLs = false
+    @Suppress("DEPRECATION")
+    settings.allowUniversalAccessFromFileURLs = false
     settings.userAgentString = browserUserAgent(settings.userAgentString)
     CookieManager.getInstance().setAcceptCookie(true)
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -62,15 +68,31 @@ internal fun WebView.applyBrowserSettings() {
     }
 }
 
+private val TRUSTED_SIGN_IN_HOSTS = setOf(
+    "accounts.google.com",
+    "appleid.apple.com",
+    "login.microsoftonline.com",
+    "login.live.com",
+    "github.com",
+    "x.com",
+    "twitter.com",
+    "api.twitter.com",
+    "www.facebook.com",
+    "m.facebook.com",
+    "facebook.com",
+)
+
 /** Addresses of sign-in pages ("Continue with Google/Facebook/Apple", a site's own login pop-up). */
 internal fun isSignInUrl(url: String): Boolean {
-    val u = url.lowercase()
-    val host = Urls.host(u).orEmpty()
-    return host.startsWith("accounts.") || host.startsWith("login.") || host.startsWith("auth.") || host.startsWith("sso.") ||
-        host == "appleid.apple.com" || host.endsWith("facebook.com") && ("/dialog/" in u || "/login" in u || "oauth" in u) ||
-        listOf("oauth", "/login", "/signin", "/sign-in", "/sign_in", "/auth", "/connect/", "openid").any { it in u } ||
-        // A site's own hop to a provider ("/social/google?…").
-        u.substringAfter(host).let { path -> listOf("google", "facebook", "apple", "twitter", "microsoft").any { it in path } }
+    val safe = safeBridgeHttpUrl(url) ?: return false
+    val uri = runCatching { java.net.URI(safe) }.getOrNull() ?: return false
+    if (uri.scheme?.lowercase() != "https") return false
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    val path = uri.rawPath.orEmpty().lowercase()
+    return host in TRUSTED_SIGN_IN_HOSTS ||
+        host.startsWith("accounts.") || host.startsWith("login.") || host.startsWith("auth.") || host.startsWith("sso.") || host.startsWith("id.") ||
+        listOf("/oauth", "/login", "/signin", "/sign-in", "/sign_in", "/auth/", "/openid").any { path.startsWith(it) || "/oauth" in path } ||
+        Regex("^/social/(google|facebook|apple|twitter|microsoft)(/|$)").containsMatchIn(path)
 }
 
 /**
@@ -111,7 +133,11 @@ internal class SignInWindows(private val context: Context, private val onChange:
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    if (duoBlockedUrl(request.url.toString())) duoBlockResponse() else null
+                    when {
+                        duoBlockedUrl(request.url.toString()) -> duoBlockResponse()
+                        isBlockedTrackerUrl(request.url.toString()) -> duoTrackerBlockResponse()
+                        else -> null
+                    }
 
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                     handler.cancel()
@@ -124,7 +150,7 @@ internal class SignInWindows(private val context: Context, private val onChange:
                         view.loadDataWithBaseURL(null, duoBlockResponseHtml(), "text/html", "UTF-8", null)
                         return true
                     }
-                    return !url.startsWith("http")
+                    return safeBridgeHttpUrl(url) == null
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {

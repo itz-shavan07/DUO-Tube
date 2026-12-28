@@ -64,6 +64,11 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val showTrending = booleanPreferencesKey("show_trending")
         val captionStyle = stringPreferencesKey("caption_style")
         val dismissedClipboardUrl = stringPreferencesKey("dismissed_clipboard_url")
+        val screenshotProtection = booleanPreferencesKey("screenshot_protection")
+        val vaultAutoLock = booleanPreferencesKey("vault_auto_lock")
+        val vaultBiometric = booleanPreferencesKey("vault_biometric")
+        val vaultFailedAttempts = intPreferencesKey("vault_failed_attempts")
+        val vaultLockoutUntil = androidx.datastore.preferences.core.longPreferencesKey("vault_lockout_until")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -122,6 +127,11 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.autoplayNext] = s.autoplayNext
             p[K.showTrending] = s.showTrending
             p[K.captionStyle] = s.captionStyle.encode()
+            p[K.screenshotProtection] = s.screenshotProtection
+            p[K.vaultAutoLock] = s.vaultAutoLockOnBackground
+            p[K.vaultBiometric] = s.vaultBiometricEnabled
+            p[K.vaultFailedAttempts] = s.vaultFailedAttempts
+            p[K.vaultLockoutUntil] = s.vaultLockoutUntilMs
         }
     }
 
@@ -145,7 +155,7 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         contentRegion = p[K.region] ?: "",
         playbackSpeed = p[K.playbackSpeed] ?: 1f,
         onboarded = p[K.onboarded] ?: false,
-        analyticsEnabled = p[K.analytics] ?: true,
+        analyticsEnabled = p[K.analytics] ?: false,
         playHistory = p[K.playHistory] ?: true,
         resumePlayback = p[K.resume] ?: true,
         seekStepSec = p[K.seekStep] ?: 10,
@@ -167,6 +177,11 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         autoplayNext = p[K.autoplayNext] ?: true,
         showTrending = p[K.showTrending] ?: false,
         captionStyle = com.edureminder.quicktube.core.model.CaptionStyle.decode(p[K.captionStyle]),
+        screenshotProtection = p[K.screenshotProtection] ?: false,
+        vaultAutoLockOnBackground = p[K.vaultAutoLock] ?: true,
+        vaultBiometricEnabled = p[K.vaultBiometric] ?: false,
+        vaultFailedAttempts = p[K.vaultFailedAttempts] ?: 0,
+        vaultLockoutUntilMs = p[K.vaultLockoutUntil] ?: 0L,
     )
 }
 

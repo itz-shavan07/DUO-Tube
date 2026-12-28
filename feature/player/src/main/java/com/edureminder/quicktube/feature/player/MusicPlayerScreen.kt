@@ -108,6 +108,7 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
     val base by animateColorAsState(accent, tween(900), label = "accent")
     var queueOpen by remember { mutableStateOf(false) }
     var saveOpen by remember { mutableStateOf(false) }
+    var eqOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0E0E10))) {
         // Blurred cover behind everything (Android 12+ blurs; older phones get a soft, dimmed copy), tinted by its own colour.
@@ -119,7 +120,12 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to base.copy(alpha = 0.55f), 0.55f to base.copy(alpha = 0.35f), 1f to Color.Black.copy(alpha = 0.92f))))
 
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-            TopBar(onBack, onDownload = { current.historyKey?.let(sheet::open) }, onSave = { saveOpen = true }.takeIf { current.historyKey != null })
+            TopBar(
+                onBack = onBack,
+                onEqualizer = { eqOpen = true },
+                onDownload = { current.historyKey?.let(sheet::open) },
+                onSave = { saveOpen = true }.takeIf { current.historyKey != null },
+            )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val side = minOf(maxWidth, maxHeight - 8.dp)
                 Artwork(current, state.isPlaying, Modifier.size(side), onNext = controller::next, onPrevious = controller::previous)
@@ -161,6 +167,8 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
         }
     }
 
+    if (eqOpen) EqualizerSheet(controller.audioSessionId) { eqOpen = false }
+
     val page = current.historyKey
     if (saveOpen && page != null) com.edureminder.quicktube.core.playerui.SaveToPlaylistSheet(
         com.edureminder.quicktube.core.model.MediaItem(url = page, title = current.title, thumbnail = current.artwork, uploader = current.artist),
@@ -183,13 +191,15 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(onBack: () -> Unit, onDownload: () -> Unit, onSave: (() -> Unit)?) {
+private fun TopBar(onBack: () -> Unit, onEqualizer: () -> Unit, onDownload: () -> Unit, onSave: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(QtIcons.ExpandMore, "Close", onBack)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("PLAYING FROM", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             Text("Music", color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
+        RoundButton(QtIcons.Equalizer, "Equalizer", onEqualizer)
+        Spacer(Modifier.width(8.dp))
         if (onSave != null) { RoundButton(QtIcons.PlaylistAdd, "Save to playlist", onSave); Spacer(Modifier.width(8.dp)) }
         RoundButton(QtIcons.Download, "Download", onDownload)
     }
