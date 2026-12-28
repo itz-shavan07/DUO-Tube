@@ -8,7 +8,7 @@ val videoListsModule = module {
     viewModel { ListPageViewModel(get()) }
     viewModel { SavedVideosViewModel(get()) }
     viewModel { WatchHistoryViewModel(get(), get()) }
-    viewModel { SubscriptionsViewModel(get()) }
+    viewModel { SubscriptionsViewModel(get(), getOrNull()) }
     viewModel { p -> LocalPlaylistsViewModel(p.get(), get()) }
     viewModel { p -> LocalPlaylistViewModel(p.get(), get()) }
 }

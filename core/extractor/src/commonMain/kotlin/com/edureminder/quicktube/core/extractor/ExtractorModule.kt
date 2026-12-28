@@ -22,4 +22,5 @@ val extractorModule = module {
     single { SponsorBlockClient(get()) }
     single { HlsClient(get()) }
     single { StreamResolver(get(), get()) }
+    single { YouTubeInnerTubeClient(get(), Locale.getDefault().language.ifBlank { "en" }, deviceCountry(this)) }
 }

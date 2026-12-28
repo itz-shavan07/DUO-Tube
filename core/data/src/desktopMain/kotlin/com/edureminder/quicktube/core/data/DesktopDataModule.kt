@@ -32,4 +32,12 @@ internal actual val platformDataModule: org.koin.core.module.Module = module {
             override suspend fun mediaIdFor(path: String): Long? = null
         }
     }
+    single<YouTubeCookieStore> {
+        object : YouTubeCookieStore {
+            override fun youtubeCookies(): String? = null
+            override fun preferredUserAgent(): String =
+                com.edureminder.quicktube.core.extractor.YouTubeInnerTubeClient.DEFAULT_WEB_UA
+            override fun clearAuthCookies() = Unit
+        }
+    }
 }

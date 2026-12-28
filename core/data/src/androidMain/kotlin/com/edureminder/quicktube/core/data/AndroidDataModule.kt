@@ -61,4 +61,53 @@ internal actual val platformDataModule: org.koin.core.module.Module = module {
         })
     }
     single<GalleryRepository> { MediaStoreGalleryRepository(androidContext()) }
+    single<YouTubeCookieStore> {
+        val context = androidContext()
+        object : YouTubeCookieStore {
+            private val ua by lazy {
+                runCatching {
+                    android.webkit.WebSettings.getDefaultUserAgent(context)
+                        .replace("; wv)", ")")
+                        .replace(Regex("""Version/\d+(\.\d+)* """), "")
+                }.getOrElse {
+                    com.edureminder.quicktube.core.extractor.YouTubeInnerTubeClient.DEFAULT_WEB_UA
+                }
+            }
+
+            override fun youtubeCookies(): String? = runCatching {
+                android.webkit.CookieManager.getInstance().getCookie("https://www.youtube.com")
+            }.getOrNull()
+
+            override fun preferredUserAgent(): String = ua
+
+            override fun clearAuthCookies() {
+                runCatching {
+                    val cm = android.webkit.CookieManager.getInstance()
+                    val names = listOf(
+                        "SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID",
+                        "SID", "HSID", "SSID", "APISID", "__Secure-3PSID",
+                        "__Secure-1PSID", "LOGIN_INFO",
+                    )
+                    val origins = listOf(
+                        "https://www.youtube.com" to ".youtube.com",
+                        "https://m.youtube.com" to ".youtube.com",
+                        "https://accounts.google.com" to ".google.com",
+                    )
+                    for ((url, domain) in origins) {
+                        for (name in names) {
+                            cm.setCookie(
+                                url,
+                                "$name=; Domain=$domain; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure",
+                            )
+                            cm.setCookie(
+                                url,
+                                "$name=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure",
+                            )
+                        }
+                    }
+                    cm.flush()
+                }
+            }
+        }
+    }
 }

@@ -252,6 +252,7 @@ fun AppNavHost(nav: NavHostController) {
                         openSubscriptions = { nav.navigate(SubscriptionsRoute) },
                         openPlaylists = { music -> nav.navigate(LocalPlaylistsRoute(music)) },
                         openLocalPlaylist = { id -> nav.navigate(LocalPlaylistRoute(id)) },
+                        openYouTubeAccount = { nav.navigate(YouTubeAccountRoute) },
                     ),
                     Modifier.statusBarsPadding(),
                 )
@@ -328,6 +329,7 @@ fun AppNavHost(nav: NavHostController) {
                         theme = { nav.navigate(ThemeSettingsRoute) },
                         privacySettings = { nav.navigate(PrivacySettingsRoute) },
                         backup = { nav.navigate(BackupRoute) },
+                        youtubeAccount = { nav.navigate(YouTubeAccountRoute) },
                         recycleBin = { nav.navigate(RecycleBinRoute) },
                         deletedHistory = { nav.navigate(DeletedHistoryRoute) },
                         statusSaver = { nav.navigate(StatusSaverRoute) },
@@ -351,6 +353,7 @@ fun AppNavHost(nav: NavHostController) {
                 )
             }
             composable<BackupRoute> { com.edureminder.quicktube.feature.settings.BackupScreen(nav::popBackStack) }
+            composable<YouTubeAccountRoute> { com.edureminder.quicktube.feature.browser.YouTubeConnectScreen(nav::popBackStack) }
             composable<LanguageRoute> { RegionScreen(nav::popBackStack) }
             composable<AboutRoute> { AboutScreen(nav::popBackStack) }
             composable<RecycleBinRoute> { RecycleBinScreen(nav::popBackStack, onHistory = { nav.navigate(DeletedHistoryRoute) }) }

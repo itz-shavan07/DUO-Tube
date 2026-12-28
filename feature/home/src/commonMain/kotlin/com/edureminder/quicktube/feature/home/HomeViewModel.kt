@@ -2,13 +2,27 @@ package com.edureminder.quicktube.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.edureminder.quicktube.core.data.FeedCategory
+import com.edureminder.quicktube.core.data.ForYouFeed
+import com.edureminder.quicktube.core.data.LibraryRepository
 import com.edureminder.quicktube.core.data.MediaRepository
+import com.edureminder.quicktube.core.data.PlaybackHistoryRepository
+import com.edureminder.quicktube.core.data.SettingsRepository
+import com.edureminder.quicktube.core.data.YouTubeAccountRepository
+import com.edureminder.quicktube.core.data.YouTubeAccountState
+import com.edureminder.quicktube.core.data.YouTubeFeedTopic
+import com.edureminder.quicktube.core.model.ItemKind
 import com.edureminder.quicktube.core.model.MediaItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class FeedUi(
@@ -18,18 +32,27 @@ data class FeedUi(
     val loadingMore: Boolean = false,
     val error: String? = null,
     val nextPage: Any? = null,
+    val accountTopics: List<YouTubeFeedTopic> = emptyList(),
+    val selectedTopicToken: String? = null,
+    val fromYouTubeAccount: Boolean = false,
+    val sessionExpired: Boolean = false,
 )
 
 class HomeViewModel(
     private val media: MediaRepository,
-    library: com.edureminder.quicktube.core.data.LibraryRepository,
-    settings: com.edureminder.quicktube.core.data.SettingsRepository,
-    private val forYou: com.edureminder.quicktube.core.data.ForYouFeed,
-    private val history: com.edureminder.quicktube.core.data.PlaybackHistoryRepository,
+    library: LibraryRepository,
+    settings: SettingsRepository,
+    private val forYou: ForYouFeed,
+    private val history: PlaybackHistoryRepository,
+    private val ytAccount: YouTubeAccountRepository? = null,
 ) : ViewModel() {
     /** Settings → Trending on home (off by default). */
     val showTrending = settings.settings.map { it.showTrending }
-        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val youtubeAccount: StateFlow<YouTubeAccountState> =
+        ytAccount?.state?.stateIn(viewModelScope, SharingStarted.Eagerly, YouTubeAccountState())
+            ?: MutableStateFlow(YouTubeAccountState())
 
     /**
      * Links the plain download sheet can't handle by itself: playlists and channels (their page lists the videos) and
@@ -38,8 +61,8 @@ class HomeViewModel(
     fun opensInApp(url: String): Boolean {
         val u = com.edureminder.quicktube.core.common.Urls.normalize(url)
         val kind = media.linkKind(u)
-        return kind == com.edureminder.quicktube.core.model.ItemKind.PLAYLIST || kind == com.edureminder.quicktube.core.model.ItemKind.CHANNEL ||
-            com.edureminder.quicktube.core.common.Urls.platformOf(u) == com.edureminder.quicktube.core.common.Platform.INSTAGRAM
+        return kind == ItemKind.PLAYLIST || kind == ItemKind.CHANNEL ||
+            com.edureminder.quicktube.core.common.Platform.INSTAGRAM == com.edureminder.quicktube.core.common.Urls.platformOf(u)
     }
 
     /**
@@ -56,25 +79,87 @@ class HomeViewModel(
     val feed: StateFlow<FeedUi> = _feed
 
     /** The YouTube tab's chip: "For you" or a subject. */
-    private val _category = MutableStateFlow(com.edureminder.quicktube.core.data.FeedCategory.FOR_YOU)
-    val category: StateFlow<com.edureminder.quicktube.core.data.FeedCategory> = _category
+    private val _category = MutableStateFlow(FeedCategory.FOR_YOU)
+    val category: StateFlow<FeedCategory> = _category
 
     /** The newest watch-history entry when "For you" was made: watching something since makes it out of date. */
     private var madeFrom: Long? = null
-    private var loadJob: kotlinx.coroutines.Job? = null
+    private var loadJob: Job? = null
 
-    fun ensureFeed() {
-        val s = _feed.value
-        if (s.items.isEmpty() && !s.loading) { loadFeed(false); return }
-        // Back on the tab after watching more: a fresh "For you" (quietly, the old one stays until it's ready).
-        if (_category.value == com.edureminder.quicktube.core.data.FeedCategory.FOR_YOU && !s.loading && !s.refreshing) viewModelScope.launch {
-            val newest = history.all().maxOfOrNull { it.openedAt }
-            if (madeFrom != null && newest != null && newest != madeFrom) loadFeed(true)
+    init {
+        if (ytAccount != null) {
+            viewModelScope.launch {
+                youtubeAccount
+                    .map { it.connected to it.feedEnabled }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect {
+                        if (_feed.value.items.isNotEmpty() || _feed.value.loading) {
+                            _feed.update { it.copy(selectedTopicToken = null, accountTopics = emptyList()) }
+                            loadFeed(false)
+                        }
+                    }
+            }
         }
     }
 
-    fun selectCategory(c: com.edureminder.quicktube.core.data.FeedCategory) {
-        if (c == _category.value) return
+    fun ensureFeed() {
+        val s = _feed.value
+        if (s.items.isEmpty() && !s.loading) {
+            loadFeed(false)
+            return
+        }
+        // Back on the tab after watching more: refresh on-device "For you" (quietly).
+        if (!s.fromYouTubeAccount && _category.value == FeedCategory.FOR_YOU && !s.loading && !s.refreshing) {
+            viewModelScope.launch {
+                val newest = history.all().maxOfOrNull { it.openedAt }
+                if (madeFrom != null && newest != null && newest != madeFrom) loadFeed(true)
+            }
+        }
+    }
+
+    fun toggleAccountFeed(enabled: Boolean) {
+        val repo = ytAccount ?: return
+        viewModelScope.launch {
+            repo.setFeedEnabled(enabled)
+        }
+    }
+
+    fun selectAccountTopic(topic: YouTubeFeedTopic) {
+        val updatedChips = _feed.value.accountTopics.map { it.copy(selected = it.label == topic.label) }
+        _category.value = FeedCategory.FOR_YOU
+        _feed.update {
+            it.copy(
+                accountTopics = updatedChips,
+                selectedTopicToken = topic.token,
+                loading = true,
+                refreshing = false,
+                error = null,
+            )
+        }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val page = runCatching { ytAccount?.loadHomeFeed(topic.token) }.getOrNull()
+            if (page != null && !page.requiresReauth && page.items.isNotEmpty()) {
+                _feed.update { cur ->
+                    cur.copy(
+                        items = page.items.distinctBy { it.url },
+                        loading = false,
+                        refreshing = false,
+                        nextPage = page.continuation,
+                        fromYouTubeAccount = true,
+                        sessionExpired = false,
+                        accountTopics = if (page.topics.isNotEmpty()) page.topics else updatedChips,
+                    )
+                }
+            } else {
+                loadFeed(false)
+            }
+        }
+    }
+
+    fun selectCategory(c: FeedCategory) {
+        if (c == _category.value && _feed.value.selectedTopicToken == null) return
         _category.value = c
         _feed.value = FeedUi()
         loadFeed(false)
@@ -82,17 +167,68 @@ class HomeViewModel(
 
     fun loadFeed(refresh: Boolean) {
         val c = _category.value
-        _feed.update { it.copy(loading = !refresh, refreshing = refresh, error = null) }
+        val acc = youtubeAccount.value
+        val topicToken = if (c == FeedCategory.FOR_YOU) _feed.value.selectedTopicToken else null
+        val prevTopics = _feed.value.accountTopics
+        _feed.update { it.copy(loading = !refresh && it.items.isEmpty(), refreshing = refresh, error = null) }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            if (acc.connected && acc.feedEnabled && ytAccount != null) {
+                if (c == FeedCategory.FOR_YOU) {
+                    val accountPage = runCatching { ytAccount.loadHomeFeed(topicToken) }.getOrNull()
+                    if (accountPage != null && !accountPage.requiresReauth && accountPage.items.isNotEmpty()) {
+                        val chips = when {
+                            accountPage.topics.isNotEmpty() -> accountPage.topics
+                            else -> prevTopics
+                        }
+                        _feed.value = FeedUi(
+                            items = accountPage.items.distinctBy { it.url },
+                            nextPage = accountPage.continuation,
+                            accountTopics = chips,
+                            selectedTopicToken = topicToken,
+                            fromYouTubeAccount = true,
+                            sessionExpired = false,
+                        )
+                        return@launch
+                    } else if (accountPage?.requiresReauth == true) {
+                        val fallback = runCatching { forYou.load(c) }.getOrNull()
+                        if (fallback != null) {
+                            _feed.value = FeedUi(
+                                items = fallback.items.distinctBy { it.url },
+                                nextPage = fallback.nextPage,
+                                fromYouTubeAccount = false,
+                                sessionExpired = true,
+                            )
+                            return@launch
+                        }
+                    }
+                } else if (c == FeedCategory.SUBSCRIPTIONS) {
+                    val subPage = runCatching { ytAccount.loadSubscriptionsFeed() }.getOrNull()
+                    if (subPage != null && !subPage.requiresReauth && subPage.items.isNotEmpty()) {
+                        _feed.value = FeedUi(
+                            items = subPage.items.distinctBy { it.url },
+                            nextPage = subPage.continuation,
+                            fromYouTubeAccount = true,
+                            sessionExpired = false,
+                        )
+                        return@launch
+                    }
+                }
+            }
+
             val newest = runCatching { history.all().maxOfOrNull { it.openedAt } }.getOrNull()
             runCatching { forYou.load(c) }
                 .onSuccess { p ->
-                    if (c == com.edureminder.quicktube.core.data.FeedCategory.FOR_YOU) madeFrom = newest ?: 0L
-                    _feed.value = FeedUi(items = p.items.distinctBy { it.url }, nextPage = p.nextPage)
+                    if (c == FeedCategory.FOR_YOU) madeFrom = newest ?: 0L
+                    _feed.value = FeedUi(
+                        items = p.items.distinctBy { it.url },
+                        nextPage = p.nextPage,
+                        fromYouTubeAccount = false,
+                        sessionExpired = acc.connected && acc.feedEnabled && c == FeedCategory.FOR_YOU && ytAccount?.hasSession() == false,
+                    )
                 }
                 .onFailure { e ->
-                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    if (e is CancellationException) throw e
                     _feed.update { it.copy(loading = false, refreshing = false, error = e.message ?: "Error") }
                 }
         }
@@ -104,6 +240,26 @@ class HomeViewModel(
         val c = _category.value
         _feed.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
+            if (s.fromYouTubeAccount && s.nextPage is String && ytAccount != null) {
+                val res = runCatching {
+                    if (c == FeedCategory.SUBSCRIPTIONS) ytAccount.loadSubscriptionsFeed(s.nextPage)
+                    else ytAccount.loadHomeFeed(s.nextPage)
+                }.getOrNull()
+                if (c != _category.value) return@launch
+                if (res != null && res.items.isNotEmpty()) {
+                    _feed.update {
+                        it.copy(
+                            items = (it.items + res.items).distinctBy { i -> i.url },
+                            nextPage = res.continuation,
+                            loadingMore = false,
+                        )
+                    }
+                } else {
+                    _feed.update { it.copy(loadingMore = false, nextPage = null) }
+                }
+                return@launch
+            }
+
             runCatching { forYou.load(c, s.nextPage) }
                 .onSuccess { p ->
                     if (c != _category.value) return@onSuccess

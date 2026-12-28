@@ -112,12 +112,14 @@ class HomeActions(
     val openSubscriptions: () -> Unit = {},
     val openPlaylists: (music: Boolean) -> Unit = {},
     val openLocalPlaylist: (Long) -> Unit = {},
+    val openYouTubeAccount: (() -> Unit)? = null,
 )
 
 
 @Composable
 fun HomeScreen(actions: HomeActions, modifier: Modifier = Modifier) {
     val vm = koinViewModel<HomeViewModel>()
+    val ytState by vm.youtubeAccount.collectAsStateWithLifecycle()
     val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
     val sheet = koinInject<DownloadSheetController>()
@@ -138,13 +140,20 @@ fun HomeScreen(actions: HomeActions, modifier: Modifier = Modifier) {
 
     LaunchedEffect(pager.currentPage) { com.edureminder.quicktube.core.navigation.HomeTabs.select(pager.currentPage) }
     HorizontalPager(pager, modifier.fillMaxSize(), beyondViewportPageCount = 0) { page ->
-            when (page) {
-                0 -> DiscoverTab(vm, actions, onDownload = sheet::open, onSeeTrending = { scope.launch { pager.animateScrollToPage(1) } }, onSeeMusic = { scope.launch { pager.animateScrollToPage(2) } })
-                1 -> YouTubeTab(actions, onDownload = sheet::open, feedChips = { FeedChips(vm) }) { top -> FeedList(vm, actions, onDownload = sheet::open, top = top) }
-                2 -> MusicHome(actions, onDownload = sheet::open)
-                else -> Box(Modifier.fillMaxSize())
-            }
+        when (page) {
+            0 -> DiscoverTab(vm, actions, onDownload = sheet::open, onSeeTrending = { scope.launch { pager.animateScrollToPage(1) } }, onSeeMusic = { scope.launch { pager.animateScrollToPage(2) } })
+            1 -> YouTubeTab(
+                actions = actions,
+                onDownload = sheet::open,
+                accountConnected = ytState.connected,
+                accountAvatar = ytState.avatarUrl.ifBlank { null },
+                accountName = ytState.name,
+                feedChips = { FeedChips(vm, actions) },
+            ) { top -> FeedList(vm, actions, onDownload = sheet::open, top = top) }
+            2 -> MusicHome(actions, onDownload = sheet::open)
+            else -> Box(Modifier.fillMaxSize())
         }
+    }
 }
 
 /* Removed the old top Search/YouTube/Music tab row; Home pager is now controlled by the bottom dock. */
@@ -509,12 +518,51 @@ private fun QuickSites(actions: HomeActions, onYouTube: () -> Unit) {
 }
 
 @Composable
-private fun FeedChips(vm: HomeViewModel) {
+private fun FeedChips(vm: HomeViewModel, actions: HomeActions) {
     val category by vm.category.collectAsStateWithLifecycle()
-    // "For you" (made from what was watched here) or one subject, like YouTube's chips.
+    val ui by vm.feed.collectAsStateWithLifecycle()
+    val ytState by vm.youtubeAccount.collectAsStateWithLifecycle()
+    // Connected YouTube users get real account topic chips + Account/On-Device toggle; disconnected users see Connect YouTube pill + local topics.
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(com.edureminder.quicktube.core.data.FeedCategory.entries, key = { it.name }) { c ->
-            QtChip(c.label, c == category, { vm.selectCategory(c) })
+        if (ytState.connected) {
+            item(key = "yt-source-toggle") {
+                QtChip(
+                    text = if (ytState.feedEnabled) "Account Feed" else "On-Device",
+                    selected = ytState.feedEnabled && category == com.edureminder.quicktube.core.data.FeedCategory.FOR_YOU,
+                    icon = QtIcons.AutoAwesome,
+                    onClick = { vm.toggleAccountFeed(!ytState.feedEnabled) },
+                )
+            }
+            if (ytState.feedEnabled && ui.accountTopics.isNotEmpty() && category == com.edureminder.quicktube.core.data.FeedCategory.FOR_YOU) {
+                item(key = "yt-subs-shortcut") {
+                    QtChip(
+                        com.edureminder.quicktube.core.data.FeedCategory.SUBSCRIPTIONS.label,
+                        false,
+                        { vm.selectCategory(com.edureminder.quicktube.core.data.FeedCategory.SUBSCRIPTIONS) },
+                    )
+                }
+                items(ui.accountTopics, key = { "topic_${it.label}" }) { t ->
+                    QtChip(t.label, t.selected, { vm.selectAccountTopic(t) })
+                }
+            } else {
+                items(com.edureminder.quicktube.core.data.FeedCategory.entries, key = { it.name }) { c ->
+                    QtChip(c.label, c == category, { vm.selectCategory(c) })
+                }
+            }
+        } else {
+            actions.openYouTubeAccount?.let { openConnect ->
+                item(key = "yt-connect") {
+                    QtChip(
+                        text = "Connect YouTube",
+                        selected = false,
+                        icon = com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube,
+                        onClick = openConnect,
+                    )
+                }
+            }
+            items(com.edureminder.quicktube.core.data.FeedCategory.entries, key = { it.name }) { c ->
+                QtChip(c.label, c == category, { vm.selectCategory(c) })
+            }
         }
     }
 }
@@ -544,6 +592,30 @@ private fun FeedList(vm: HomeViewModel, actions: HomeActions, onDownload: (Media
                 androidx.compose.foundation.lazy.grid.GridCells.Adaptive(340.dp), state = state,
                 contentPadding = PaddingValues(top = top + 10.dp, bottom = 24.dp + LocalBottomBarHeight.current),
             ) {
+                if (ui.sessionExpired && actions.openYouTubeAccount != null) {
+                    item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, key = "reauth-banner") {
+                        com.edureminder.quicktube.core.designsystem.GlassCard(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            intensity = com.edureminder.quicktube.core.designsystem.QtGlassIntensity.ELEVATED,
+                            tint = Color(0xFFFF0033),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .pressable(scaleDown = 0.985f, onClick = actions.openYouTubeAccount)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube, null, tint = Color(0xFFFF0033), modifier = Modifier.size(20.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("YouTube session expired", style = MaterialTheme.typography.titleSmall)
+                                    Text("Showing your private on-device feed. Tap to reconnect.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
                 items(ui.items.size, key = { ui.items[it].url }) { i ->
                     val item = ui.items[i]
                     Box(Modifier.animateItem()) { VideoFeedCard(

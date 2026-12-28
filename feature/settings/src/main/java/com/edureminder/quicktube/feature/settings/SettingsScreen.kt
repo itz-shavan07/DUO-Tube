@@ -48,6 +48,7 @@ class SettingsActions(
     val theme: () -> Unit,
     val privacySettings: () -> Unit,
     val backup: () -> Unit,
+    val youtubeAccount: () -> Unit,
     val recycleBin: () -> Unit,
     val deletedHistory: () -> Unit,
     val statusSaver: () -> Unit,
@@ -107,9 +108,22 @@ fun SettingsScreen(actions: SettingsActions) {
                 )
             }
         }
-        item { GroupLabel("General") }
+        item { GroupLabel("YouTube & Preferences") }
         item {
             QtCard {
+                NavRow(
+                    icon = com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube,
+                    title = if (s.youtubeAccountConnected) s.youtubeAccountName.ifBlank { "YouTube Account" } else "Connect YouTube Account",
+                    summary = if (s.youtubeAccountConnected) {
+                        s.youtubeAccountHandle.ifBlank { "Signed in · personalized recommendations active" }
+                    } else {
+                        "Sign in for real YouTube Home feed & channel sync"
+                    },
+                    trailing = if (s.youtubeAccountConnected) "Live" else "Connect",
+                    tint = Color(0xFFFF0033),
+                    onClick = actions.youtubeAccount,
+                )
+                RowDivider()
                 NavRow(QtIcons.Download, "Download settings", "Path, speed limit, tasks", tint = Blue, onClick = actions.downloadSettings)
                 RowDivider()
                 NavRow(QtIcons.PlayCircle, "Player", "Resume, history, gestures, picture-in-picture", tint = Green, onClick = actions.playerSettings)
