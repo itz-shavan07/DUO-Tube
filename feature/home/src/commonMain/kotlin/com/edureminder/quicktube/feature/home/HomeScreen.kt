@@ -758,6 +758,12 @@ private fun FeedChips(vm: HomeViewModel, actions: HomeActions) {
 @Composable
 private fun FeedList(vm: HomeViewModel, actions: HomeActions, onDownload: (MediaItem) -> Unit, top: androidx.compose.ui.unit.Dp) {
     val ui by vm.feed.collectAsStateWithLifecycle()
+    val savedRepo = koinInject<com.edureminder.quicktube.core.data.SavedVideosRepository>()
+    val toast = com.edureminder.quicktube.core.ui.rememberToaster()
+    val share = com.edureminder.quicktube.core.ui.rememberTextSharer()
+    val scope = rememberCoroutineScope()
+    var overflowItem by remember { mutableStateOf<MediaItem?>(null) }
+
     when {
         ui.loading && ui.items.isEmpty() -> Box(Modifier.padding(top = top)) { FeedSkeleton() }
         ui.error != null && ui.items.isEmpty() -> ErrorBox(ui.error!!, { vm.loadFeed(false) }, Modifier.fillMaxSize().padding(top = top))
@@ -805,16 +811,48 @@ private fun FeedList(vm: HomeViewModel, actions: HomeActions, onDownload: (Media
                 }
                 items(ui.items.size, key = { ui.items[it].url }) { i ->
                     val item = ui.items[i]
-                    Box(Modifier.animateItem()) { VideoFeedCard(
-                        item,
-                        onClick = { actions.openItem(item) },
-                        onDownload = { onDownload(item) },
-                        onChannel = item.uploaderUrl?.let { u -> { actions.openChannel(u) } },
-                    ) }
+                    Box(Modifier.animateItem()) {
+                        VideoFeedCard(
+                            item = item,
+                            onClick = { actions.openItem(item) },
+                            onDownload = { onDownload(item) },
+                            onChannel = item.uploaderUrl?.let { u -> { actions.openChannel(u) } },
+                            onMore = { overflowItem = item },
+                        )
+                    }
                 }
                 if (ui.loadingMore) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { FooterLoading() }
             }
             }
         }
+    }
+
+    overflowItem?.let { item ->
+        com.edureminder.quicktube.core.ui.VideoOverflowSheet(
+            item = item,
+            onDismiss = { overflowItem = null },
+            onPlayNext = {
+                com.edureminder.quicktube.core.navigation.VideoQueue.start(item.title, listOf(item))
+                toast.show("Queued next", long = false)
+            },
+            onSaveWatchLater = {
+                scope.launch {
+                    savedRepo.save(
+                        com.edureminder.quicktube.core.model.SavedVideo(
+                            item.url, item.title, item.thumbnail, item.uploader, item.durationSec,
+                        ),
+                    )
+                    toast.show("Saved to Watch Later", long = false)
+                }
+            },
+            onListenMusic = { actions.playMusic(listOf(item), 0) },
+            onDownload = { onDownload(item) },
+            onShare = { share(item.title, item.url) },
+            onNotInterested = {
+                vm.dismissFeedItem(item.url)
+                toast.show("Removed from your feed", long = false)
+            },
+            onReport = { toast.show("Thanks — feedback noted", long = false) },
+        )
     }
 }

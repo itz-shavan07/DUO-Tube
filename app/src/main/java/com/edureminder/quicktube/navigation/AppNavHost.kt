@@ -406,9 +406,30 @@ fun AppNavHost(nav: NavHostController) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .onSizeChanged { overlayHeight = with(density) { it.height.toDp() } },
         ) {
-            if (miniVisible) MiniPlayer(onExpand = {
-                nav.navigate(PlayerRoute) { launchSingleTop = true }
-            })
+            androidx.compose.animation.AnimatedVisibility(
+                visible = miniVisible,
+                enter = androidx.compose.animation.slideInVertically(
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.80f, stiffness = 420f),
+                    initialOffsetY = { it / 2 },
+                ) + fadeIn(tween(180)) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 420f),
+                ),
+                exit = androidx.compose.animation.slideOutVertically(
+                    animationSpec = tween(180),
+                    targetOffsetY = { it / 2 },
+                ) + fadeOut(tween(140)) + scaleOut(targetScale = 0.94f),
+            ) {
+                MiniPlayer(onExpand = {
+                    val cur = playing.current
+                    if (cur != null && cur.id.startsWith("web:") && cur.isVideo) {
+                        val url = cur.id.removePrefix("web:")
+                        nav.navigate(VideoRoute(url, cur.title.ifBlank { null }, cur.artwork)) { launchSingleTop = true }
+                    } else {
+                        nav.navigate(PlayerRoute) { launchSingleTop = true }
+                    }
+                })
+            }
             if (onTab && !barHidden.value && !rail) {
                 FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(4 to activeCount))
             } else if (miniVisible) Spacer(Modifier.navigationBarsPadding().height(8.dp))

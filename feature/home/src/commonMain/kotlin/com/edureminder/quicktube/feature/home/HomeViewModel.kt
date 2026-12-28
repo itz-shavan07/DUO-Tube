@@ -239,6 +239,10 @@ class HomeViewModel(
         }
     }
 
+    fun dismissFeedItem(url: String) {
+        _feed.update { ui -> ui.copy(items = ui.items.filterNot { it.url == url }) }
+    }
+
     fun loadMoreFeed() {
         val s = _feed.value
         if (s.loadingMore || s.nextPage == null || s.loading) return

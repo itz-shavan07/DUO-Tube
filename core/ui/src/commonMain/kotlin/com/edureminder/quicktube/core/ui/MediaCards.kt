@@ -130,17 +130,23 @@ fun BoxScope.WatchedBar(url: String) {
     }
 }
 
-/** Full-width feed card: large thumbnail, avatar, title and a quick frosted download button. */
+/** Full-width feed card: large thumbnail, avatar, title, quick download, and optional 3-dot overflow menu. */
 @Composable
-fun VideoFeedCard(item: MediaItem, onClick: () -> Unit, onDownload: () -> Unit, onChannel: (() -> Unit)? = null) {
+fun VideoFeedCard(
+    item: MediaItem,
+    onClick: () -> Unit,
+    onDownload: () -> Unit,
+    onChannel: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
+) {
     Column(Modifier.fillMaxWidth().pressable(scaleDown = 0.985f, role = null, onClick = onClick).padding(bottom = 18.dp)) {
         Thumbnail(item.thumbnail, Modifier.padding(horizontal = 16.dp).fillMaxWidth().aspectRatio(16f / 9f), corner = 22) {
             CornerLabel(if (item.isLive) "LIVE" else Format.duration(item.durationSec), live = item.isLive)
             WatchedBar(item.url)
         }
-        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.Top) {
             Avatar(item.uploaderAvatar, 38, Modifier.then(if (onChannel != null) Modifier.pressable(scaleDown = 0.9f, onClick = onChannel) else Modifier))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
                 Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     item.subtitle(), style = MaterialTheme.typography.bodySmall,
@@ -149,6 +155,70 @@ fun VideoFeedCard(item: MediaItem, onClick: () -> Unit, onDownload: () -> Unit, 
                 )
             }
             DownloadIconButton(onDownload)
+            if (onMore != null) {
+                QtIconButton(
+                    icon = QtIcons.MoreVert,
+                    contentDescription = "More options",
+                    onClick = onMore,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = 38.dp,
+                    iconSize = 20.dp,
+                    style = QtIconStyle.PLAIN,
+                )
+            }
+        }
+    }
+}
+
+/** YouTube-style 3-dot overflow bottom sheet for feed cards and search rows. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun VideoOverflowSheet(
+    item: MediaItem,
+    onDismiss: () -> Unit,
+    onPlayNext: (() -> Unit)? = null,
+    onSaveWatchLater: (() -> Unit)? = null,
+    onSavePlaylist: (() -> Unit)? = null,
+    onListenMusic: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    onNotInterested: (() -> Unit)? = null,
+    onReport: (() -> Unit)? = null,
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Thumbnail(item.thumbnail, Modifier.width(84.dp).aspectRatio(16f / 9f), corner = 10)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(item.uploader, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+            androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            @Composable
+            fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .pressable(scaleDown = 0.985f, onClick = { onDismiss(); onClick() })
+                        .padding(horizontal = 20.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 18.dp))
+                }
+            }
+            onPlayNext?.let { action(QtIcons.PlaylistPlay, "Play next in queue", it) }
+            onSaveWatchLater?.let { action(QtIcons.BookmarkBorder, "Save to Watch Later", it) }
+            onSavePlaylist?.let { action(QtIcons.PlaylistAdd, "Save to playlist", it) }
+            onListenMusic?.let { action(QtIcons.MusicNote, "Listen in Music", it) }
+            onDownload?.let { if (!item.isLive) action(QtIcons.Download, "Download", it) }
+            onShare?.let { action(QtIcons.Share, "Share", it) }
+            onNotInterested?.let { action(QtIcons.Close, "Not interested", it) }
+            onReport?.let { action(QtIcons.Feedback, "Report", it) }
         }
     }
 }
