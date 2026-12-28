@@ -296,12 +296,14 @@ fun BrowserScreen(
 
     val activeHost = Urls.host(ui.url.ifBlank { startUrl }).orEmpty()
     val isInstagram = activeHost.contains("instagram.com", ignoreCase = true)
+    val isSpotify = activeHost.contains("spotify.com", ignoreCase = true)
+    val hideTopChrome = isInstagram || isSpotify
 
     QtGlassBackdrop {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             val ex = LocalQtExtras.current
-            if (!isInstagram) {
+            if (!hideTopChrome) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 QtIconButton(QtIcons.Close, "Close", onClose, style = QtIconStyle.GLASS)
                 if (editing) {
@@ -647,7 +649,7 @@ fun BrowserScreen(
                 },
             )
             // Own bar under the page (never over it) for general browsing.
-            AnimatedVisibility(canDownload && !isInstagram, enter = expandVertically(), exit = shrinkVertically()) {
+            AnimatedVisibility(canDownload && !hideTopChrome, enter = expandVertically(), exit = shrinkVertically()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                         .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
@@ -667,16 +669,17 @@ fun BrowserScreen(
             }
             Spacer(Modifier.navigationBarsPadding())
         }
-        // Subtle floating contextual controls for native chrome-less Instagram (clear of Reels right rail & bottom bar).
-        if (isInstagram && !silent) {
+        // Subtle floating contextual controls for native chrome-less Instagram & Spotify.
+        // Spotify audio is DRM-protected, so the Download pill is shown ONLY for Instagram.
+        if (hideTopChrome && !silent) {
             Row(
                 Modifier.align(Alignment.BottomStart)
                     .navigationBarsPadding()
-                    .padding(start = 12.dp, bottom = 68.dp),
+                    .padding(start = 12.dp, bottom = if (isSpotify) 82.dp else 68.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
             ) {
-                AnimatedVisibility(canDownload) {
+                AnimatedVisibility(isInstagram && canDownload) {
                     Row(
                         Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED, tint = Color(0xFFE1306C))
                             .pressable(scaleDown = 0.92f, onClick = { vm.download(isNative) })
@@ -694,7 +697,7 @@ fun BrowserScreen(
                         .pressable(scaleDown = 0.9f, onClick = { webView?.reload() }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(QtIcons.Refresh, "Reload Instagram", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(QtIcons.Refresh, "Reload page", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
                 Box(
                     Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
@@ -702,7 +705,7 @@ fun BrowserScreen(
                         .pressable(scaleDown = 0.9f, onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(QtIcons.Close, "Close Instagram", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(QtIcons.Close, "Close", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
         }

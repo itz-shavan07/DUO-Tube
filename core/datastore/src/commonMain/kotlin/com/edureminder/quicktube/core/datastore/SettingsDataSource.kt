@@ -92,6 +92,8 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val musicDataSaverVibes = booleanPreferencesKey("music_data_saver_vibes")
         val musicFloatingComments = booleanPreferencesKey("music_floating_comments")
         val musicAudioQuality = stringPreferencesKey("music_audio_quality")
+        val spotifyConnected = booleanPreferencesKey("spotify_account_connected")
+        val spotifyName = stringPreferencesKey("spotify_account_name")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -178,6 +180,8 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.musicDataSaverVibes] = s.musicDataSaverVibes
             p[K.musicFloatingComments] = s.musicFloatingComments
             p[K.musicAudioQuality] = s.musicAudioQuality
+            p[K.spotifyConnected] = s.spotifyAccountConnected
+            p[K.spotifyName] = s.spotifyAccountName
         }
     }
 
@@ -265,6 +269,8 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         musicDataSaverVibes = p[K.musicDataSaverVibes] ?: false,
         musicFloatingComments = p[K.musicFloatingComments] ?: true,
         musicAudioQuality = p[K.musicAudioQuality] ?: "STANDARD",
+        spotifyAccountConnected = p[K.spotifyConnected] ?: false,
+        spotifyAccountName = p[K.spotifyName] ?: "",
     )
 }
 

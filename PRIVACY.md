@@ -22,7 +22,9 @@ Connecting a Google/YouTube account happens inside a hardened on-device Android 
 
 ## Connected Music Services (optional)
 
-Optional Spotify and YouTube API integration keys (`SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, `YOUTUBE_API_KEY`) are read only at build time from `local.properties` or CI environment variables and default to empty strings — no hardcoded OAuth client secrets are committed. When unconfigured, DUO Tube gracefully falls back to opening Spotify Web directly without sending background requests or fabricating endpoints.
+Connecting a **Spotify** account uses the same hardened on-device Android `WebView` flow as YouTube (`https://accounts.spotify.com/` / `https://open.spotify.com/`), requiring no API key or OAuth client ID. DUO Tube only checks for the presence of Spotify's session cookie (`sp_dc`) to reflect connected status in the UI — it never reads, logs, stores, or transmits passwords or cookie values, and tapping **Disconnect** clears Spotify cookies from `CookieManager` without touching your YouTube login. **YouTube Studio** opens inside the built-in browser reusing your existing signed-in Google/YouTube WebView session. Due to Spotify DRM, Spotify playback remains inside the built-in edge-to-edge Spotify Web view with no raw audio extraction.
+
+Optional build-time API placeholders (`SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, `YOUTUBE_API_KEY`) default to empty strings and are never hardcoded.
 
 ## Permissions, Vault, backups, and updates
 

@@ -118,6 +118,7 @@ class HomeActions(
     val openPlaylists: (music: Boolean) -> Unit = {},
     val openLocalPlaylist: (Long) -> Unit = {},
     val openYouTubeAccount: (() -> Unit)? = null,
+    val openSpotifyAccount: (() -> Unit)? = null,
     val openSettings: () -> Unit = {},
 )
 

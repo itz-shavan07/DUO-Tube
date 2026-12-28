@@ -175,6 +175,10 @@ data class AppSettings(
     val musicFloatingComments: Boolean = true,
     /** Preferred music streaming/download quality ("DATA_SAVER", "STANDARD", "HIGH"). */
     val musicAudioQuality: String = "STANDARD",
+    /** Whether a signed-in Spotify WebView session is active on-device. */
+    val spotifyAccountConnected: Boolean = false,
+    /** Display name detected locally from Spotify WebView session (optional). */
+    val spotifyAccountName: String = "",
 )
 
 /** Search engine choices for the built-in browser address bar. */

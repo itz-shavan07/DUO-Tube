@@ -244,6 +244,7 @@ fun AppNavHost(nav: NavHostController) {
                         openPlaylists = { music -> nav.navigate(LocalPlaylistsRoute(music)) },
                         openLocalPlaylist = { id -> nav.navigate(LocalPlaylistRoute(id)) },
                         openYouTubeAccount = { nav.navigate(YouTubeAccountRoute) },
+                        openSpotifyAccount = { nav.navigate(SpotifyAccountRoute) },
                         openSettings = {
                             nav.navigate(SettingsRoute) {
                                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -279,6 +280,7 @@ fun AppNavHost(nav: NavHostController) {
                         privacySettings = { nav.navigate(PrivacySettingsRoute) },
                         backup = { nav.navigate(BackupRoute) },
                         youtubeAccount = { nav.navigate(YouTubeAccountRoute) },
+                        spotifyAccount = { nav.navigate(SpotifyAccountRoute) },
                         recycleBin = { nav.navigate(RecycleBinRoute) },
                         deletedHistory = { nav.navigate(DeletedHistoryRoute) },
                         statusSaver = { nav.navigate(StatusSaverRoute) },
@@ -303,6 +305,12 @@ fun AppNavHost(nav: NavHostController) {
             }
             composable<BackupRoute> { com.edureminder.quicktube.feature.settings.BackupScreen(nav::popBackStack) }
             composable<YouTubeAccountRoute> { com.edureminder.quicktube.feature.browser.YouTubeConnectScreen(nav::popBackStack) }
+            composable<SpotifyAccountRoute> {
+                com.edureminder.quicktube.feature.browser.SpotifyConnectScreen(
+                    onBack = nav::popBackStack,
+                    onOpenSpotifyWeb = { nav.navigate(BrowserRoute("https://open.spotify.com/")) },
+                )
+            }
             composable<LanguageRoute> { RegionScreen(nav::popBackStack) }
             composable<AboutRoute> { AboutScreen(nav::popBackStack) }
             composable<RecycleBinRoute> { RecycleBinScreen(nav::popBackStack, onHistory = { nav.navigate(DeletedHistoryRoute) }) }

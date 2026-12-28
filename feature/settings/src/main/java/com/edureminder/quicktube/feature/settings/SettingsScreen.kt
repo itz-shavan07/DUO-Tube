@@ -49,6 +49,7 @@ class SettingsActions(
     val privacySettings: () -> Unit,
     val backup: () -> Unit,
     val youtubeAccount: () -> Unit,
+    val spotifyAccount: () -> Unit = {},
     val recycleBin: () -> Unit,
     val deletedHistory: () -> Unit,
     val statusSaver: () -> Unit,
@@ -122,6 +123,19 @@ fun SettingsScreen(actions: SettingsActions) {
                     trailing = if (s.youtubeAccountConnected) "Live" else "Connect",
                     tint = Color(0xFFFF0033),
                     onClick = actions.youtubeAccount,
+                )
+                RowDivider()
+                NavRow(
+                    icon = QtIcons.MusicNote,
+                    title = if (s.spotifyAccountConnected) s.spotifyAccountName.ifBlank { "Spotify Account" } else "Connect Spotify Account",
+                    summary = if (s.spotifyAccountConnected) {
+                        "Signed in on this device · tap to open library or disconnect"
+                    } else {
+                        "Direct sign-in inside app — no API key needed"
+                    },
+                    trailing = if (s.spotifyAccountConnected) "Live" else "Connect",
+                    tint = Color(0xFF1DB954),
+                    onClick = actions.spotifyAccount,
                 )
                 RowDivider()
                 NavRow(QtIcons.Download, "Download settings", "Path, speed limit, tasks", tint = Blue, onClick = actions.downloadSettings)
