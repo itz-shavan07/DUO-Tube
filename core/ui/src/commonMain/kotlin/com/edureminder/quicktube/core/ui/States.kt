@@ -1,6 +1,7 @@
 package com.edureminder.quicktube.core.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,12 @@ fun EmptyBox(title: String, message: String = "", modifier: Modifier = Modifier.
 fun MessageBox(icon: ImageVector, title: String, message: String, modifier: Modifier, action: Pair<String, () -> Unit>?) {
     val ex = LocalQtExtras.current
     Column(modifier.padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(88.dp).clip(CircleShape).background(ex.brandStart.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(88.dp).clip(CircleShape)
+                .background(ex.brandStart.copy(alpha = 0.14f))
+                .border(1.dp, ex.brandStart.copy(alpha = 0.28f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(icon, null, Modifier.size(40.dp), tint = ex.brandStart)
         }
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp), textAlign = TextAlign.Center)

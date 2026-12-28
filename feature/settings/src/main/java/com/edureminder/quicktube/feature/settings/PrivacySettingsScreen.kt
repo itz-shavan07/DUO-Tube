@@ -4,6 +4,7 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,14 +68,19 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
             item {
                 Row(
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(ShieldGreen.copy(alpha = 0.14f))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(ShieldGreen.copy(alpha = 0.20f), MaterialTheme.colorScheme.surfaceContainerLow),
+                            ),
+                        )
+                        .border(1.dp, ShieldGreen.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(QtIcons.Shield, null, tint = ShieldGreen, modifier = Modifier.size(32.dp))
+                    com.edureminder.quicktube.core.designsystem.IconTile(QtIcons.Shield, tint = ShieldGreen, size = 44.dp)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Zero-tracking build", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

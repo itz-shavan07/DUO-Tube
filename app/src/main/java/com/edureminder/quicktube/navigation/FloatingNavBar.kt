@@ -80,16 +80,16 @@ fun FloatingNavBar(
     LaunchedEffect(selected) { if (selected >= 0) current = selected }
     val expand = remember(tabs.size) { List(tabs.size) { i -> Animatable(if (i == current) 1f else 0f) } }
     LaunchedEffect(current) {
-        val spec = spring<Float>(dampingRatio = 0.78f, stiffness = 420f)
+        val spec = spring<Float>(dampingRatio = 0.74f, stiffness = 440f)
         expand.forEachIndexed { i, a -> launch { a.animateTo(if (i == current) 1f else 0f, spec) } }
     }
 
     val shape = RoundedCornerShape(50)
-    // Follows the theme: a dark dock in dark theme, a light one with a soft shadow in light theme; the selected tab keeps
-    // the brand pill in both.
-    val dock = if (ex.isDark) Color(0xFF24272F) else Color(0xFFFDFDFE)
-    val rim = if (ex.isDark) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.02f)))
-    else Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.09f)))
+    // Follows the theme: a sleek translucent dark capsule in dark theme, a crisp frosted card in light theme;
+    // the selected tab keeps the brand gradient pill in both.
+    val dock = if (ex.isDark) Color(0xFF1A1F29).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
+    val rim = if (ex.isDark) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.04f)))
+    else Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.04f), Color.Black.copy(alpha = 0.10f)))
     val edges = remember(tabs.size) { FloatArray(tabs.size + 1) }
 
     Box(
@@ -113,8 +113,8 @@ fun FloatingNavBar(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .height(64.dp)
-                .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = if (ex.isDark) 0.4f else 0.15f), spotColor = Color.Black.copy(alpha = if (ex.isDark) 0.7f else 0.22f))
+                .height(66.dp)
+                .shadow(22.dp, shape, ambientColor = Color.Black.copy(alpha = if (ex.isDark) 0.45f else 0.14f), spotColor = Color.Black.copy(alpha = if (ex.isDark) 0.78f else 0.20f))
                 .clip(shape)
                 .background(dock)
                 .border(1.dp, rim, shape)

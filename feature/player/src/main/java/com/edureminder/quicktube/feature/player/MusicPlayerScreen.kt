@@ -125,8 +125,6 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
                 onBack = onBack,
                 onLyrics = { lyricsOpen = true },
                 onEqualizer = { eqOpen = true },
-                onDownload = { current.historyKey?.let(sheet::open) },
-                onSave = { saveOpen = true }.takeIf { current.historyKey != null },
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val side = minOf(maxWidth, maxHeight - 8.dp)
@@ -154,8 +152,8 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
             )
             state.error?.let { Text(it, color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             Row(
-                Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val ab by controller.abLoop.collectAsStateWithLifecycle()
@@ -174,24 +172,28 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
                                 else -> controller.setAbLoopA()
                             }
                         })
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(QtIcons.Repeat, "A-B Loop", tint = Color.White, modifier = Modifier.size(18.dp))
                     Text(abLabel, color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
                 }
                 Row(
-                    Modifier.clip(RoundedCornerShape(50))
+                    Modifier.weight(1f, fill = false).clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.12f)).pressable(scaleDown = 0.95f, onClick = { queueOpen = true })
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(QtIcons.PlaylistPlay, null, tint = Color.White, modifier = Modifier.size(20.dp))
                     val next = state.queue.getOrNull(state.index + 1)
                     Text(
                         if (next != null) "Up next · ${next.title}" else "Up next", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp),
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp),
                     )
+                }
+                if (current.historyKey != null) {
+                    RoundButton(QtIcons.PlaylistAdd, "Save to playlist", { saveOpen = true }, size = 40)
+                    RoundButton(QtIcons.Download, "Download", { current.historyKey?.let(sheet::open) }, size = 40)
                 }
             }
         }
@@ -248,19 +250,16 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(onBack: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit, onDownload: () -> Unit, onSave: (() -> Unit)?) {
+private fun TopBar(onBack: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RoundButton(QtIcons.ExpandMore, "Close", onBack)
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("PLAYING FROM", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Text("Music", color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("PLAYING FROM", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("Music", color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         RoundButton(QtIcons.Lyrics, "Lyrics", onLyrics)
         Spacer(Modifier.width(8.dp))
         RoundButton(QtIcons.Equalizer, "Equalizer", onEqualizer)
-        Spacer(Modifier.width(8.dp))
-        if (onSave != null) { RoundButton(QtIcons.PlaylistAdd, "Save to playlist", onSave); Spacer(Modifier.width(8.dp)) }
-        RoundButton(QtIcons.Download, "Download", onDownload)
     }
 }
 

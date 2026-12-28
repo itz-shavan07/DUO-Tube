@@ -65,20 +65,23 @@ fun QtTopBar(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()
-            .heightIn(min = 60.dp).padding(start = if (onBack != null) 6.dp else 20.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            QtIconButton(QtIcons.ArrowBack, "Back", onBack)
-            Spacer(Modifier.width(6.dp))
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding()
+                .heightIn(min = 62.dp).padding(start = if (onBack != null) 6.dp else 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                QtIconButton(QtIcons.ArrowBack, "Back", onBack)
+                Spacer(Modifier.width(6.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)))
     }
 }
 
@@ -93,21 +96,24 @@ fun PillButton(
     secondary: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
-    val brand = LocalQtExtras.current.brand
+    val ex = LocalQtExtras.current
     val content = when {
         !enabled -> cs.onSurfaceVariant
         secondary -> cs.onSurface
         else -> cs.onPrimary
     }
+    val shape = RoundedCornerShape(50)
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(shape)
             .then(
                 when {
                     !enabled -> Modifier.background(cs.surfaceContainerHigh)
                     secondary -> Modifier.background(cs.surfaceContainerHigh)
-                    else -> Modifier.background(brand)
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), shape)
+                    else -> Modifier.background(ex.brand)
+                        .border(1.dp, Color.White.copy(alpha = if (ex.isDark) 0.18f else 0.25f), shape)
                 },
             )
             .pressable(enabled = enabled, scaleDown = 0.95f, haptic = true, onClick = onClick)
@@ -126,7 +132,7 @@ fun PillButton(
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     Row(
-        modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 10.dp),
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 20.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -136,20 +142,32 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Compos
 
 @Composable
 fun Badge(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
+    val shape = RoundedCornerShape(50)
     Box(
-        modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 2.dp),
+        modifier.clip(shape)
+            .background(color.copy(alpha = 0.14f))
+            .border(1.dp, color.copy(alpha = 0.28f), shape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(text, style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 
-/** Rounded square with a tinted background and a coloured glyph (settings rows, menus). */
+/** Rounded square with a subtle gradient fill, rim ring, and coloured glyph (settings rows, menus). */
 @Composable
 fun IconTile(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 40.dp) {
+    val shape = RoundedCornerShape(size * 0.31f)
     Box(
-        modifier.size(size).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.15f)),
+        modifier.size(size)
+            .clip(shape)
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.10f)),
+                ),
+            )
+            .border(0.75.dp, tint.copy(alpha = 0.24f), shape),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.55f)) }
+    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.54f)) }
 }
 
 /** Kept for older call sites; prefer [IconTile]. */
@@ -160,10 +178,18 @@ fun IconCircle(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = M
 /** Grouped container for lists of rows (settings-style cards). */
 @Composable
 fun QtCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val ex = LocalQtExtras.current
+    val shape = RoundedCornerShape(24.dp)
+    val borderBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(
+            if (ex.isDark) Color.White.copy(alpha = 0.09f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (ex.isDark) 0.35f else 0.55f),
+        ),
+    )
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(22.dp))
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp)),
+            .border(1.dp, borderBrush, shape),
     ) { content() }
 }
 
@@ -171,11 +197,16 @@ fun QtCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 @Composable
 fun QtChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val cs = MaterialTheme.colorScheme
+    val ex = LocalQtExtras.current
+    val shape = RoundedCornerShape(50)
     Row(
         modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) cs.primary else cs.surfaceContainerHigh)
+            .clip(shape)
+            .then(
+                if (selected) Modifier.background(ex.brand)
+                else Modifier.background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.55f), shape),
+            )
             .pressable(scaleDown = 0.94f, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

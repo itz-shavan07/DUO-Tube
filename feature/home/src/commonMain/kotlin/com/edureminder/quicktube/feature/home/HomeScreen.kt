@@ -254,42 +254,60 @@ private fun DiscoverTab(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.size(64.dp).shadow(6.dp, RoundedCornerShape(20.dp), ambientColor = ex.brandStart, spotColor = ex.brandStart)
-                            .clip(RoundedCornerShape(20.dp)).background(ex.brand),
+                        Modifier.size(66.dp)
+                            .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = ex.brandStart.copy(alpha = 0.55f), spotColor = ex.brandStart.copy(alpha = 0.55f))
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(ex.brand)
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(22.dp)),
                         contentAlignment = Alignment.Center,
                     ) { Icon(QtIcons.Download, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(34.dp)) }
                     Text("DUO Tube", style = BrandTitle.copy(brush = ex.brand), modifier = Modifier.padding(top = 14.dp))
                     Text(
                         "Search, paste a link, or share from any app",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                    com.edureminder.quicktube.core.designsystem.Badge(
+                        text = "FAST · PRIVATE · ZERO TRACKING",
+                        modifier = Modifier.padding(top = 10.dp),
+                        color = ex.brandStart,
                     )
                 }
             }
             item(key = "search") {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().height(60.dp)
-                            .shadow(4.dp, RoundedCornerShape(30.dp), ambientColor = ex.brandStart.copy(alpha = 0.4f), spotColor = ex.brandStart.copy(alpha = 0.4f))
-                            .clip(RoundedCornerShape(30.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(30.dp))
+                        Modifier.fillMaxWidth().height(62.dp)
+                            .shadow(10.dp, RoundedCornerShape(31.dp), ambientColor = ex.brandStart.copy(alpha = 0.28f), spotColor = ex.brandStart.copy(alpha = 0.28f))
+                            .clip(RoundedCornerShape(31.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(
+                                1.25.dp,
+                                Brush.linearGradient(listOf(ex.brandStart.copy(alpha = 0.48f), ex.brandEnd.copy(alpha = 0.32f))),
+                                RoundedCornerShape(31.dp),
+                            )
                             .pressable(scaleDown = 0.98f, onClick = { actions.openSearch("") })
                             .padding(start = 20.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(QtIcons.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                        Text("Search or paste link", Modifier.weight(1f).padding(horizontal = 12.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(ex.brand), contentAlignment = Alignment.Center) {
+                        Icon(QtIcons.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        Text("Search or paste any link…", Modifier.weight(1f).padding(horizontal = 12.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).background(ex.brand)
+                                .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(QtIcons.Download, "Download", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
                         }
                     }
                     AnimatedVisibility(clip != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + slideOutHorizontally { fullWidth -> fullWidth }) {
                         val url = clip.orEmpty()
                         Row(
-                            Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                            Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer)
+                                .border(1.dp, ex.brandStart.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
                                 .pointerInput(url) {
                                     var swipeDistance = 0f
                                     detectHorizontalDragGestures(
@@ -327,7 +345,7 @@ private fun DiscoverTab(
                             }
                         }
                     }
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     QuickSites(actions, onYouTube = onSeeTrending)
                 }
             }
@@ -429,13 +447,17 @@ private fun FeatureTile(
     title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color,
     modifier: Modifier, onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(24.dp)
     Column(
-        modifier.clip(RoundedCornerShape(22.dp))
+        modifier.clip(shape)
             .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.16f), MaterialTheme.colorScheme.surfaceContainerLow)))
-            .border(1.dp, tint.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
+            .border(1.dp, tint.copy(alpha = 0.22f), shape)
             .pressable(scaleDown = 0.96f, onClick = onClick).padding(16.dp),
     ) {
-        IconTile(icon, tint = tint, size = 42.dp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            IconTile(icon, tint = tint, size = 42.dp)
+            Icon(QtIcons.ChevronRight, null, tint = tint.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
+        }
         Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp))
@@ -464,15 +486,22 @@ private fun EqualHeightGrid(modifier: Modifier, gap: androidx.compose.ui.unit.Dp
 private fun QuickSites(actions: HomeActions, onYouTube: () -> Unit) {
     val sites = listOf("YouTube" to "https://m.youtube.com/", "Instagram" to "https://www.instagram.com/",
         "Facebook" to "https://m.facebook.com/")
-    Row(Modifier.fillMaxWidth()) {
+    val shape = RoundedCornerShape(24.dp)
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+    ) {
         sites.forEach { (name, url) ->
             Column(
                 // YouTube opens the app's YouTube tab; Instagram and Facebook open their websites.
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                    .pressable(scaleDown = 0.9f, onClick = { if (name == "YouTube") onYouTube() else actions.openUrl(url) }).padding(vertical = 6.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                    .pressable(scaleDown = 0.9f, onClick = { if (name == "YouTube") onYouTube() else actions.openUrl(url) }).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BrandTile(name, size = 52.dp)
+                BrandTile(name, size = 50.dp)
                 Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
             }
         }
