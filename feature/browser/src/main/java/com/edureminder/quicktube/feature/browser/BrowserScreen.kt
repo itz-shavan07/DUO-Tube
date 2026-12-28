@@ -294,10 +294,14 @@ fun BrowserScreen(
         }
     }
 
+    val activeHost = Urls.host(ui.url.ifBlank { startUrl }).orEmpty()
+    val isInstagram = activeHost.contains("instagram.com", ignoreCase = true)
+
     QtGlassBackdrop {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             val ex = LocalQtExtras.current
+            if (!isInstagram) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 QtIconButton(QtIcons.Close, "Close", onClose, style = QtIconStyle.GLASS)
                 if (editing) {
@@ -429,6 +433,7 @@ fun BrowserScreen(
                         })
                     }
                 }
+            }
             }
             AnimatedVisibility(finding) {
                 Row(
@@ -641,8 +646,8 @@ fun BrowserScreen(
                     }
                 },
             )
-            // Own bar under the page (never over it), so page elements and ad overlays can't steal the tap.
-            AnimatedVisibility(canDownload, enter = expandVertically(), exit = shrinkVertically()) {
+            // Own bar under the page (never over it) for general browsing.
+            AnimatedVisibility(canDownload && !isInstagram, enter = expandVertically(), exit = shrinkVertically()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                         .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
@@ -651,9 +656,7 @@ fun BrowserScreen(
                 ) {
                     val d = ui.mainVideo?.duration?.takeIf { it > 0 && it.isFinite() } ?: ui.pageMedia?.durationSec
                     Column(Modifier.weight(1f)) {
-                        val instagramPost = ui.mainVideo == null && ui.pageMedia == null &&
-                            com.edureminder.quicktube.core.extractor.InstagramReader.shortcode(ui.url) != null
-                        Text(if (instagramPost) "Download this post" else "Video found on this page", style = MaterialTheme.typography.labelLarge)
+                        Text("Video found on this page", style = MaterialTheme.typography.labelLarge)
                         Text(
                             listOfNotNull(d?.let { Format.duration(it.toLong()) }, Urls.host(ui.url)).joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
@@ -663,6 +666,45 @@ fun BrowserScreen(
                 }
             }
             Spacer(Modifier.navigationBarsPadding())
+        }
+        // Subtle floating contextual controls for native chrome-less Instagram (clear of Reels right rail & bottom bar).
+        if (isInstagram && !silent) {
+            Row(
+                Modifier.align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 12.dp, bottom = 68.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                AnimatedVisibility(canDownload) {
+                    Row(
+                        Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED, tint = Color(0xFFE1306C))
+                            .pressable(scaleDown = 0.92f, onClick = { vm.download(isNative) })
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(QtIcons.Download, "Download", tint = Color.White, modifier = Modifier.size(16.dp))
+                        Text("Download", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Box(
+                    Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .pressable(scaleDown = 0.9f, onClick = { webView?.reload() }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(QtIcons.Refresh, "Reload Instagram", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+                Box(
+                    Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .pressable(scaleDown = 0.9f, onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(QtIcons.Close, "Close Instagram", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
         }
         // Closed by hand: the page reloads so a sign-in that finished in the window shows.
         signIn?.let { w -> SignInOverlay(w, onClose = { signInWindows.close(); webView?.reload() }) }

@@ -5,6 +5,7 @@ import android.webkit.WebStorage
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,12 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,15 +30,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.edureminder.quicktube.core.common.PinHash
+import com.edureminder.quicktube.core.designsystem.IconTile
 import com.edureminder.quicktube.core.designsystem.QtCard
+import com.edureminder.quicktube.core.designsystem.QtGlassBackdrop
 import com.edureminder.quicktube.core.designsystem.QtTopBar
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.model.SearchEngine
+import com.edureminder.quicktube.core.model.VaultAuthMode
+import com.edureminder.quicktube.core.ui.VaultAuthPad
+import com.edureminder.quicktube.core.ui.canAuthenticateBiometric
+import com.edureminder.quicktube.core.ui.findActivity
+import com.edureminder.quicktube.core.ui.promptDeviceBiometric
 import com.edureminder.quicktube.core.ui.readableWidth
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -47,17 +57,42 @@ private val ShieldGreen = Color(0xFF2FCB7A)
 private val VaultPink = Color(0xFFFF5C93)
 private val PrivacyAmber = Color(0xFFFFB020)
 
+private enum class ProtectedPrivacyAction {
+    DISABLE_APP_LOCK,
+    CYCLE_AUTO_LOCK_TIMEOUT,
+    DISABLE_SCREEN_PRIVACY,
+    DISABLE_VAULT_BACKGROUND_LOCK,
+}
+
 @Composable
 fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
     val vm = koinViewModel<SettingsViewModel>()
     val s by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     var showClearData by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<ProtectedPrivacyAction?>(null) }
 
-    val pinStatus = when {
-        s.vaultPin.isNullOrBlank() -> "Not set yet"
-        PinHash.isStrongHash(s.vaultPin!!) -> "PBKDF2-HMAC-SHA256 protected"
-        else -> "Will upgrade on next unlock"
+    val pinStatus = if (s.vaultPin.isNullOrBlank()) "Not set yet" else "Protected"
+    val biometricAvailable = remember(context) { canAuthenticateBiometric(context) }
+
+    fun applyProtectedAction(action: ProtectedPrivacyAction) {
+        when (action) {
+            ProtectedPrivacyAction.DISABLE_APP_LOCK -> {
+                vm.update { it.copy(appLockEnabled = false) }
+                Toast.makeText(context, "App Lock turned off", Toast.LENGTH_SHORT).show()
+            }
+            ProtectedPrivacyAction.CYCLE_AUTO_LOCK_TIMEOUT -> {
+                val next = when (s.appLockTimeoutSec) { 0 -> 60; 60 -> 300; else -> 0 }
+                vm.update { it.copy(appLockTimeoutSec = next) }
+            }
+            ProtectedPrivacyAction.DISABLE_SCREEN_PRIVACY -> {
+                vm.update { it.copy(screenshotProtection = false) }
+            }
+            ProtectedPrivacyAction.DISABLE_VAULT_BACKGROUND_LOCK -> {
+                vm.update { it.copy(vaultAutoLockOnBackground = false) }
+            }
+        }
     }
 
     Scaffold(topBar = { QtTopBar("Privacy & Security", onBack) }) { pad ->
@@ -72,7 +107,7 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .background(
-                            androidx.compose.ui.graphics.Brush.linearGradient(
+                            Brush.linearGradient(
                                 listOf(ShieldGreen.copy(alpha = 0.20f), MaterialTheme.colorScheme.surfaceContainerLow),
                             ),
                         )
@@ -80,12 +115,12 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    com.edureminder.quicktube.core.designsystem.IconTile(QtIcons.Shield, tint = ShieldGreen, size = 44.dp)
+                    IconTile(QtIcons.Shield, tint = ShieldGreen, size = 44.dp)
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("Zero-tracking build", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Private by design", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "No analytics or crash-reporting SDKs. TLS certificate checks stay enforced across network calls.",
+                            "No tracking or analytics. Your downloads, history, and Vault stay on your device.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -102,77 +137,143 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
                 }
                 QtCard {
                     SwitchRow(
-                        title = "App Lock (PIN / biometrics)",
-                        summary = if (s.vaultPin.isNullOrBlank()) "Set a Vault PIN first to enable whole-app lock" else "Require PIN or biometrics to open DUO Tube",
+                        title = "App Lock",
+                        summary = if (s.vaultPin.isNullOrBlank()) "Create a Vault lock first to protect app launch" else "Require fingerprint or lock code every time you open DUO Tube",
                         checked = s.appLockEnabled && !s.vaultPin.isNullOrBlank(),
                         icon = QtIcons.Lock,
                     ) { enable ->
-                        if (enable && s.vaultPin.isNullOrBlank()) {
-                            Toast.makeText(context, "Create a Vault PIN first", Toast.LENGTH_SHORT).show()
-                            onOpenVault()
+                        if (enable) {
+                            if (s.vaultPin.isNullOrBlank()) {
+                                Toast.makeText(context, "Create a Vault lock first", Toast.LENGTH_SHORT).show()
+                                onOpenVault()
+                            } else {
+                                vm.update { it.copy(appLockEnabled = true) }
+                            }
                         } else {
-                            vm.update { it.copy(appLockEnabled = enable) }
+                            if (!s.vaultPin.isNullOrBlank()) {
+                                pendingAction = ProtectedPrivacyAction.DISABLE_APP_LOCK
+                            } else {
+                                vm.update { it.copy(appLockEnabled = false) }
+                            }
                         }
                     }
                     if (s.appLockEnabled && !s.vaultPin.isNullOrBlank()) {
                         RowDivider()
                         NavRow(QtIcons.Schedule, "Auto-lock delay", timeoutLabel, tint = PrivacyAmber) {
-                            val next = when (s.appLockTimeoutSec) { 0 -> 60; 60 -> 300; else -> 0 }
-                            vm.update { it.copy(appLockTimeoutSec = next) }
+                            pendingAction = ProtectedPrivacyAction.CYCLE_AUTO_LOCK_TIMEOUT
                         }
                     }
                     RowDivider()
                     SwitchRow(
-                        title = "Block screenshots & recents",
-                        summary = "Enable FLAG_SECURE across the whole app (always on inside Vault)",
+                        title = "Hide app preview & screenshots",
+                        summary = "Blur recent-apps thumbnail and block screenshots across the app",
                         checked = s.screenshotProtection,
                         icon = QtIcons.Shield,
-                    ) { v -> vm.update { it.copy(screenshotProtection = v) } }
+                    ) { v ->
+                        if (!v && s.appLockEnabled && !s.vaultPin.isNullOrBlank()) {
+                            pendingAction = ProtectedPrivacyAction.DISABLE_SCREEN_PRIVACY
+                        } else {
+                            vm.update { it.copy(screenshotProtection = v) }
+                        }
+                    }
                     RowDivider()
                     SwitchRow(
                         title = "Auto-lock Vault in background",
-                        summary = "Immediately lock Vault whenever DUO Tube leaves the screen",
+                        summary = "Immediately lock Vault when DUO Tube leaves the screen",
                         checked = s.vaultAutoLockOnBackground,
                         icon = QtIcons.Lock,
-                    ) { v -> vm.update { it.copy(vaultAutoLockOnBackground = v) } }
+                    ) { v ->
+                        if (!v && !s.vaultPin.isNullOrBlank()) {
+                            pendingAction = ProtectedPrivacyAction.DISABLE_VAULT_BACKGROUND_LOCK
+                        } else {
+                            vm.update { it.copy(vaultAutoLockOnBackground = v) }
+                        }
+                    }
                     RowDivider()
-                    SwitchRow(
-                        title = "Encrypt newly vaulted files (AES-256)",
-                        summary = "Hardware Keystore AES-256-GCM encryption at rest for files up to 24 MB",
-                        checked = s.vaultEncryptFiles,
-                        icon = QtIcons.Shield,
-                    ) { v -> vm.update { it.copy(vaultEncryptFiles = v) } }
-                    RowDivider()
-                    NavRow(QtIcons.Lock, "Vault", pinStatus, tint = VaultPink, onClick = onOpenVault)
+                    NavRow(QtIcons.Lock, "Vault & lock settings", pinStatus, tint = VaultPink, onClick = onOpenVault)
                 }
             }
-            item { GroupLabel("Browser & network") }
+            item { GroupLabel("Browser") }
             item {
                 QtCard {
                     NavRow(QtIcons.Search, "Browser search engine", s.browserSearchEngine.label, tint = ShieldGreen) {
-                        val all = com.edureminder.quicktube.core.model.SearchEngine.entries
+                        val all = SearchEngine.entries
                         val next = all[(all.indexOf(s.browserSearchEngine) + 1) % all.size]
                         vm.update { it.copy(browserSearchEngine = next) }
                     }
                     RowDivider()
-                    NavRow(QtIcons.Shield, "HTTPS-only network policy", "System CAs only · cleartext disabled by default", tint = ShieldGreen, onClick = {})
-                    RowDivider()
-                    NavRow(QtIcons.Delete, "Clear website data", "Remove saved cookies and WebView local storage", tint = PrivacyAmber) {
+                    NavRow(QtIcons.Delete, "Clear website data", "Remove saved cookies and browsing storage", tint = PrivacyAmber) {
                         showClearData = true
                     }
                 }
             }
-            item { GroupLabel("Security audit summary") }
-            item {
-                QtCard {
-                    NavRow(QtIcons.Info, "APK update verification", "Trusted GitHub HTTPS redirects + signing certificate match", tint = ShieldGreen, onClick = {})
-                    RowDivider()
-                    NavRow(QtIcons.Info, "Scoped FileProvider", "Internal app data, databases, and Vault are excluded", tint = ShieldGreen, onClick = {})
-                    RowDivider()
-                    NavRow(QtIcons.Info, "MediaSession guard", "External controllers cannot load local file:// URIs", tint = ShieldGreen, onClick = {})
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+    }
+
+    pendingAction?.let { action ->
+        Dialog(
+            onDismissRequest = { pendingAction = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            QtGlassBackdrop {
+                Box(Modifier.fillMaxSize()) {
+                    val onBiometric = if (s.vaultBiometricEnabled && biometricAvailable && activity != null) {
+                        {
+                            promptDeviceBiometric(
+                                activity = activity,
+                                title = "Verify identity",
+                                subtitle = "Confirm before changing App Lock settings",
+                                negativeLabel = "Use lock code",
+                                onSuccess = {
+                                    vm.update { it.copy(vaultFailedAttempts = 0, vaultLockoutUntilMs = 0L) }
+                                    pendingAction = null
+                                    applyProtectedAction(action)
+                                },
+                                onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                            )
+                        }
+                    } else null
+
+                    Column(Modifier.fillMaxSize()) {
+                        QtTopBar("Verify identity", onBack = { pendingAction = null })
+                        val label = when (s.vaultAuthMode) {
+                            VaultAuthMode.PIN -> "Enter your PIN to continue"
+                            VaultAuthMode.PATTERN -> "Draw your pattern to continue"
+                            VaultAuthMode.NUMERIC -> "Enter your numeric code to continue"
+                            VaultAuthMode.PASSWORD -> "Enter your password to continue"
+                        }
+                        VaultAuthPad(
+                            title = label,
+                            mode = s.vaultAuthMode,
+                            lockoutUntilMs = s.vaultLockoutUntilMs,
+                            autoBiometricPrompt = s.vaultBiometricEnabled && biometricAvailable,
+                            onBiometricClick = onBiometric,
+                            onComplete = { entered ->
+                                val now = System.currentTimeMillis()
+                                if (now < s.vaultLockoutUntilMs) return@VaultAuthPad false
+                                val ok = PinHash.matches(entered, s.vaultPin)
+                                if (ok) {
+                                    vm.update { it.copy(vaultFailedAttempts = 0, vaultLockoutUntilMs = 0L) }
+                                    pendingAction = null
+                                    applyProtectedAction(action)
+                                    true
+                                } else {
+                                    val next = s.vaultFailedAttempts + 1
+                                    val cooldown = PinHash.lockoutDurationMs(next)
+                                    vm.update {
+                                        it.copy(
+                                            vaultFailedAttempts = next,
+                                            vaultLockoutUntilMs = if (cooldown > 0L) now + cooldown else 0L,
+                                        )
+                                    }
+                                    false
+                                }
+                            },
+                        )
+                    }
                 }
             }
-            item { Spacer(Modifier.height(12.dp)) }
         }
     }
 
@@ -180,7 +281,7 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showClearData = false },
             title = { Text("Clear website data?") },
-            text = { Text("This clears all saved website cookies and WebView local storage. You may be signed out of websites opened in the DUO browser.") },
+            text = { Text("This clears all saved website cookies and browsing storage.") },
             confirmButton = {
                 TextButton(onClick = {
                     showClearData = false

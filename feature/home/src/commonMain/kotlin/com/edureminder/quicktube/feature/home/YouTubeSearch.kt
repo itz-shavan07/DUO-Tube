@@ -197,6 +197,8 @@ internal fun YouTubeTab(
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
     var focused by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var bellPulse by remember { mutableStateOf(0) }
     val focus = LocalFocusManager.current
     val submit = { q: String -> vm.search(q); focus.clearFocus() }
     val asked by com.edureminder.quicktube.core.navigation.HomeTabs.search.collectAsStateWithLifecycle()
@@ -248,6 +250,11 @@ internal fun YouTubeTab(
                 onHistory = actions.openWatchHistory,
                 onPlaylists = { actions.openPlaylists(false) },
                 onSubscriptions = actions.openSubscriptions,
+                bellPulse = bellPulse,
+                onNotifications = {
+                    bellPulse++
+                    showNotifications = true
+                },
                 accountConnected = accountConnected,
                 accountAvatar = accountAvatar,
                 accountName = accountName,
@@ -261,6 +268,84 @@ internal fun YouTubeTab(
             }
         }
     }
+
+    if (showNotifications) {
+        NotificationsSheet(
+            onDismiss = { showNotifications = false },
+            onOpenSubscriptions = {
+                showNotifications = false
+                actions.openSubscriptions()
+            },
+            onOpenItem = {
+                showNotifications = false
+                actions.openItem(it)
+            },
+        )
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun NotificationsSheet(
+    onDismiss: () -> Unit,
+    onOpenSubscriptions: () -> Unit,
+    onOpenItem: (MediaItem) -> Unit,
+) {
+    val subsRepo = org.koin.compose.koinInject<com.edureminder.quicktube.core.data.SubscriptionRepository>()
+    var filter by remember { mutableStateOf("All") }
+    val items = remember { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(Unit) {
+        items.value = runCatching { subsRepo.feed(perChannel = 3).take(18) }.getOrDefault(emptyList())
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Notifications", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "Subscriptions",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.pressable(scaleDown = 0.94f, onClick = onOpenSubscriptions).padding(6.dp),
+                )
+            }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(listOf("All", "Important", "Mentions")) { label ->
+                    QtChip(label, filter == label, { filter = label })
+                }
+            }
+            val list = items.value
+            when {
+                list == null -> Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp))
+                }
+                filter == "Mentions" -> EmptyBox(
+                    "No mentions yet",
+                    "Connect your YouTube account to stay synced with creator updates.",
+                    Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    QtIcons.Notifications,
+                )
+                list.isEmpty() -> EmptyBox(
+                    "No updates yet",
+                    "Subscribe to channels to see their latest uploads here.",
+                    Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                    QtIcons.Notifications,
+                )
+                else -> LazyColumn(Modifier.fillMaxWidth().height(340.dp)) {
+                    val shown = if (filter == "Important") list.take(6) else list
+                    items(shown, key = { "notif_${it.url}" }) { v ->
+                        MediaRow(v, onClick = { onOpenItem(v) })
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -269,6 +354,8 @@ private fun SearchField(
     onHistory: () -> Unit,
     onPlaylists: () -> Unit,
     onSubscriptions: () -> Unit,
+    bellPulse: Int = 0,
+    onNotifications: () -> Unit = {},
     accountConnected: Boolean = false,
     accountAvatar: String? = null,
     accountName: String = "",
@@ -298,9 +385,19 @@ private fun SearchField(
         if (showClear) {
             com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.Close, "Clear", onClear, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
         } else {
-            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.Subscriptions, "Subscriptions", onSubscriptions, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
-            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.PlaylistPlay, "Your playlists", onPlaylists, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
-            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.History, "Watch history", onHistory, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
+            Box(
+                Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .pressable(scaleDown = 0.88f, onClick = onNotifications),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.edureminder.quicktube.core.designsystem.QtAnimatedBellIcon(
+                    triggerKey = bellPulse,
+                    tint = cs.onSurface,
+                    iconSize = 20.dp,
+                )
+            }
+            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.PlaylistPlay, "Your playlists", onPlaylists, size = 34.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
+            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.History, "Watch history", onHistory, size = 34.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
             if (onYouTubeAccount != null) {
                 Box(
                     Modifier.padding(start = 2.dp).size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)

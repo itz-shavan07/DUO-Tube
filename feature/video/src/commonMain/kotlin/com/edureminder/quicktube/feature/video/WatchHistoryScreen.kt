@@ -74,6 +74,8 @@ fun WatchHistoryScreen(onBack: () -> Unit, onOpen: (MediaItem) -> Unit) {
     val entries by vm.entries.collectAsStateWithLifecycle()
     val enabled by vm.enabled.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("All") }
+    var query by remember { mutableStateOf("") }
     Scaffold(topBar = {
         QtTopBar("Watch history", onBack) { if (!entries.isNullOrEmpty()) TextButton(onClick = { confirm = true }) { Text("Clear all") } }
     }) { pad ->
@@ -86,12 +88,51 @@ fun WatchHistoryScreen(onBack: () -> Unit, onOpen: (MediaItem) -> Unit) {
                 }
                 Switch(enabled, vm::setEnabled)
             }
+            if (!entries.isNullOrEmpty()) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search watch history") },
+                    singleLine = true,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    items(listOf("All", "Videos", "Shorts", "Music")) { label ->
+                        com.edureminder.quicktube.core.designsystem.QtChip(label, filter == label, { filter = label })
+                    }
+                }
+            }
             val list = entries
+            val filtered = remember(list, filter, query) {
+                val q = query.trim().lowercase()
+                list?.filter { e ->
+                    val matchesQuery = q.isEmpty() ||
+                        e.title.lowercase().contains(q) ||
+                        e.uploader.orEmpty().lowercase().contains(q)
+                    val isMusic = e.key.startsWith("music:") || e.uploader.orEmpty().contains("Topic", ignoreCase = true) || e.uploader.orEmpty().contains("VEVO", ignoreCase = true)
+                    val matchesFilter = when (filter) {
+                        "Shorts" -> (e.pageUrl?.contains("/shorts/") == true) || (e.durationMs in 1..65_000L)
+                        "Music" -> isMusic
+                        "Videos" -> !isMusic && (e.pageUrl?.contains("/shorts/") != true) && (e.durationMs == 0L || e.durationMs > 65_000L)
+                        else -> true
+                    }
+                    matchesQuery && matchesFilter
+                }
+            }
             when {
-                list == null -> Unit
-                list.isEmpty() -> EmptyBox("No videos watched yet", "YouTube videos you watch here show up in this list", Modifier.fillMaxSize(), QtIcons.History)
+                filtered == null -> Unit
+                filtered.isEmpty() -> EmptyBox(
+                    if (list.isNullOrEmpty()) "No videos watched yet" else "No matching history",
+                    if (list.isNullOrEmpty()) "YouTube videos you watch here show up in this list" else "Try a different filter or search term",
+                    Modifier.fillMaxSize(),
+                    QtIcons.History,
+                )
                 else -> LazyColumn(Modifier.fillMaxSize().readableWidth(900.dp)) {
-                    groupByDay(list).forEach { (day, items) ->
+                    groupByDay(filtered).forEach { (day, items) ->
                         item(key = "h-$day") {
                             Text(day, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))

@@ -69,6 +69,7 @@ data class PlaybackState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val shuffle: Boolean = false,
     val error: String? = null,
+    val streamExpired: Boolean = false,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     /** The error is the phone not handling this file's format (container or codec), not a temporary failure. */
@@ -421,18 +422,37 @@ class PlayerController(
             _cues.value = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
         }
         override fun onPlayerError(error: PlaybackException) {
-            // The controller only gets a copy of the error; the service's player (same process) knows which renderer failed.
-            val videoFormat = (PlaybackService.exo?.playerError)
+            val exoError = PlaybackService.exo?.playerError
+            val videoFormat = exoError
                 ?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }?.rendererFormat
                 ?.takeIf { MimeTypes.isVideo(it.sampleMimeType) }
-            // Reading a file too big for the player's memory (an index of tens of millions of samples) ends in an
-            // "io unspecified" error that says nothing; say what to do instead.
-            val outOfMemory = generateSequence<Throwable>(PlaybackService.exo?.playerError ?: error) { it.cause }.take(10)
-                .any { it is OutOfMemoryError }
+            val causes = generateSequence<Throwable>(exoError ?: error) { it.cause }.take(10).toList()
+            val outOfMemory = causes.any { it is OutOfMemoryError }
+            val httpErr = causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+            val expiredByCode = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                (httpErr == null || httpErr.responseCode == 403 || httpErr.responseCode == 410)
+            val friendly = when {
+                outOfMemory -> "This video is too long for the built-in player. Use Open with to play it externally."
+                httpErr?.responseCode == 403 || httpErr?.responseCode == 410 || expiredByCode ->
+                    "Video stream expired or interrupted. Tap retry to reload."
+                httpErr?.responseCode == 404 -> "This video stream is currently unavailable."
+                httpErr?.responseCode == 429 -> "Too many requests. Wait a moment and tap retry."
+                httpErr != null && httpErr.responseCode in 500..599 -> "Server is temporarily busy. Tap retry."
+                error.errorCode in setOf(
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                ) -> "Network connection interrupted. Check your internet and tap retry."
+                error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                    "Couldn't load stream. Tap retry to reconnect."
+                error.errorCode in UNSUPPORTED || videoFormat != null ->
+                    "Your device couldn't decode this video format."
+                else -> "Playback interrupted. Tap retry to reload."
+            }
             _state.update {
                 it.copy(
-                    error = if (outOfMemory) "this video is too long for DUO Tube's player. Use Open with in its ⋮ menu to play it in another app"
-                    else error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase(),
+                    error = friendly,
+                    streamExpired = expiredByCode,
                     unsupported = error.errorCode in UNSUPPORTED,
                     videoDecodeFailed = videoFormat != null,
                     videoMimeType = videoFormat?.sampleMimeType ?: it.videoMimeType,
@@ -465,6 +485,7 @@ class PlayerController(
                 videoWidth = vs.width,
                 videoHeight = vs.height,
                 error = if (p.playerError == null) null else it.error,
+                streamExpired = p.playerError != null && it.streamExpired,
                 unsupported = p.playerError != null && it.unsupported,
                 videoDecodeFailed = p.playerError != null && it.videoDecodeFailed,
                 videoUnsupported = videoUnsupported,

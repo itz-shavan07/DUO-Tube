@@ -47,6 +47,11 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones only (the bundled Python is per-ABI); keeps the APK small.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
+        // Optional Connected Services config (empty by default; set via local.properties or CI env vars).
+        val escape: (String?) -> String = { v -> "\"" + (v.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")) + "\"" }
+        buildConfigField("String", "SPOTIFY_CLIENT_ID", escape(secret("SPOTIFY_CLIENT_ID")))
+        buildConfigField("String", "SPOTIFY_REDIRECT_URI", escape(secret("SPOTIFY_REDIRECT_URI")?.takeIf { it.isNotBlank() } ?: "duotube://callback/spotify"))
+        buildConfigField("String", "YOUTUBE_API_KEY", escape(secret("YOUTUBE_API_KEY")))
     }
 
     buildTypes {
@@ -114,7 +119,6 @@ dependencies {
     implementation(projects.feature.browser)
     implementation(projects.feature.settings)
     implementation(projects.feature.tools)
-    implementation(projects.feature.gallery)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

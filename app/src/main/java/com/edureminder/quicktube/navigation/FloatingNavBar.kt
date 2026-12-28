@@ -49,7 +49,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edureminder.quicktube.core.designsystem.LocalQtExtras
+import com.edureminder.quicktube.core.designsystem.QtMotion
 import com.edureminder.quicktube.core.designsystem.pressable
+import com.edureminder.quicktube.core.designsystem.qtIsReducedMotion
+import com.edureminder.quicktube.core.designsystem.qtMotionScale
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -76,14 +79,21 @@ fun FloatingNavBar(
     val ex = LocalQtExtras.current
     val cs = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = qtIsReducedMotion()
     val isSlim = ex.dockStyle == com.edureminder.quicktube.core.model.DockStyle.SLIM_DOCK
     // Local selection so the pill moves on tap, before navigation finishes.
     var current by remember { mutableIntStateOf(selected.coerceAtLeast(0)) }
     LaunchedEffect(selected) { if (selected >= 0) current = selected }
     val expand = remember(tabs.size) { List(tabs.size) { i -> Animatable(if (i == current) 1f else 0f) } }
-    LaunchedEffect(current, isSlim) {
-        val spec = spring<Float>(dampingRatio = 0.74f, stiffness = 440f)
-        expand.forEachIndexed { i, a -> launch { a.animateTo(if (i == current && !isSlim) 1f else 0f, spec) } }
+    LaunchedEffect(current, isSlim, reducedMotion) {
+        val spec = spring<Float>(dampingRatio = 0.72f, stiffness = 460f)
+        expand.forEachIndexed { i, a ->
+            val target = if (i == current && !isSlim) 1f else 0f
+            launch {
+                if (reducedMotion) a.snapTo(target)
+                else a.animateTo(target, spec)
+            }
+        }
     }
 
     val shape = RoundedCornerShape(50)
@@ -229,6 +239,15 @@ private fun Slot(
     onClick: () -> Unit,
 ) {
     val muted = if (LocalQtExtras.current.isDark) Color.White.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val motionScale = qtMotionScale()
+    val iconPop = remember { Animatable(1f) }
+    LaunchedEffect(selected, motionScale) {
+        if (selected && motionScale > 0f) {
+            iconPop.snapTo(0.88f)
+            iconPop.animateTo(1f + 0.08f * motionScale, QtMotion.snappy)
+            iconPop.animateTo(1f, QtMotion.press)
+        }
+    }
     Layout(
         content = {
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
@@ -237,6 +256,8 @@ private fun Slot(
                 })
                 Icon(tab.selectedIcon, null, tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer {
                     alpha = if (slimSelected) 1f else progress().coerceIn(0f, 1f)
+                    scaleX = iconPop.value
+                    scaleY = iconPop.value
                 })
                 if (badge > 0) Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-9).dp).size(18.dp).clip(CircleShape)

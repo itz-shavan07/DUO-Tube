@@ -100,7 +100,7 @@ fun SettingsScreen(actions: SettingsActions) {
                 )
                 QuickStatusCard(
                     title = "Vault",
-                    status = if (pinSet) "PIN set" else "Setup PIN",
+                    status = if (pinSet) "Protected" else "Set lock",
                     icon = QtIcons.Lock,
                     tint = Pink,
                     modifier = Modifier.weight(1f),
@@ -148,7 +148,7 @@ fun SettingsScreen(actions: SettingsActions) {
                 RowDivider()
                 NavRow(QtIcons.History, "Deleted downloads", "Download again anything no longer on this phone", tint = Blue, onClick = actions.deletedHistory)
                 RowDivider()
-                NavRow(QtIcons.Lock, "Vault", "Hide private files behind a PIN", trailing = if (!s.vaultPin.isNullOrBlank()) "Active" else null, tint = Pink, onClick = actions.vault)
+                NavRow(QtIcons.Lock, "Vault", "Hide private videos, music & photos", trailing = if (!s.vaultPin.isNullOrBlank()) "Active" else null, tint = Pink, onClick = actions.vault)
                 RowDivider()
                 NavRow(QtIcons.ContentCut, "Media trimmer", "Cut video clips or make M4A ringtones", tint = Orange, onClick = actions.mediaTrimmer)
                 RowDivider()
@@ -164,7 +164,7 @@ fun SettingsScreen(actions: SettingsActions) {
                 NavRow(
                     QtIcons.Shield,
                     "Privacy & Security",
-                    "App Lock, screenshot lock, search engine, clear data",
+                    "App Lock, screen privacy, search engine, clear data",
                     trailing = shieldStatus,
                     tint = Green,
                     onClick = actions.privacySettings,

@@ -33,6 +33,7 @@ import com.edureminder.quicktube.core.designsystem.res.jakarta_500
 import com.edureminder.quicktube.core.designsystem.res.jakarta_600
 import com.edureminder.quicktube.core.designsystem.res.jakarta_700
 import com.edureminder.quicktube.core.designsystem.res.jakarta_800
+import com.edureminder.quicktube.core.model.AnimationIntensity
 import com.edureminder.quicktube.core.model.CornerStyle
 import com.edureminder.quicktube.core.model.DockStyle
 import com.edureminder.quicktube.core.model.GlassStyle
@@ -195,6 +196,7 @@ data class QtExtras(
     val dockStyle: DockStyle = DockStyle.FLOATING_PILL,
     val iconStyle: IconStylePreference = IconStylePreference.GLASS_WELL,
     val ambientGlow: Boolean = true,
+    val animationIntensity: AnimationIntensity = AnimationIntensity.NORMAL,
 ) {
     val cardRadius: Dp
         get() = when (cornerStyle) {
@@ -235,6 +237,7 @@ fun QuickTubeTheme(
     dockStyle: DockStyle = DockStyle.FLOATING_PILL,
     iconStyle: IconStylePreference = IconStylePreference.GLASS_WELL,
     ambientGlow: Boolean = true,
+    animationIntensity: AnimationIntensity = AnimationIntensity.NORMAL,
     content: @Composable () -> Unit,
 ) {
     val spec = accents.getValue(accent)
@@ -266,6 +269,7 @@ fun QuickTubeTheme(
             dockStyle = dockStyle,
             iconStyle = iconStyle,
             ambientGlow = ambientGlow,
+            animationIntensity = animationIntensity,
         ),
         LocalRippleConfiguration provides ripple,
     ) {

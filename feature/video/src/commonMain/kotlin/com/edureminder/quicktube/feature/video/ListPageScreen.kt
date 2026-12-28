@@ -195,15 +195,65 @@ fun ListPageScreen(url: String, isChannel: Boolean, onBack: () -> Unit, onOpen: 
                                         // Follow the channel here (no account): its uploads join Subscriptions and For you.
                                         if (isChannel) {
                                             val subscribed by remember(url) { subs.isSubscribed(url) }.collectAsStateWithLifecycle(false)
-                                            PillButton(
-                                                if (subscribed) "Subscribed" else "Subscribe",
-                                                {
-                                                    scopeSave.launch {
-                                                        if (subscribed) subs.unsubscribe(url) else subs.subscribe(h.copy(url = url, kind = ItemKind.CHANNEL))
+                                            var showBellSheet by remember { mutableStateOf(false) }
+                                            var bellMode by remember { mutableStateOf("Personalised") }
+                                            Row(
+                                                Modifier.padding(top = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                com.edureminder.quicktube.core.designsystem.QtAnimatedSubscribePill(
+                                                    subscribed = subscribed,
+                                                    onClick = {
+                                                        if (subscribed) showBellSheet = true
+                                                        else scopeSave.launch {
+                                                            subs.subscribe(h.copy(url = url, kind = ItemKind.CHANNEL))
+                                                            toast.show("Subscribed to ${h.title}")
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                            if (showBellSheet) {
+                                                ModalBottomSheet(onDismissRequest = { showBellSheet = false }) {
+                                                    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                                                        Text(
+                                                            "Notifications for ${h.title}",
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                                                        )
+                                                        listOf("All", "Personalised", "None").forEach { mode ->
+                                                            Row(
+                                                                Modifier
+                                                                    .fillMaxWidth()
+                                                                    .pressable(scaleDown = 0.985f, onClick = {
+                                                                        bellMode = mode
+                                                                        showBellSheet = false
+                                                                        toast.show("Notifications: $mode")
+                                                                    })
+                                                                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                            ) {
+                                                                Text(mode, style = MaterialTheme.typography.bodyLarge)
+                                                                if (bellMode == mode) Icon(QtIcons.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                                            }
+                                                        }
+                                                        Row(
+                                                            Modifier
+                                                                .fillMaxWidth()
+                                                                .pressable(scaleDown = 0.985f, onClick = {
+                                                                    showBellSheet = false
+                                                                    scopeSave.launch { subs.unsubscribe(url) }
+                                                                    toast.show("Unsubscribed")
+                                                                })
+                                                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Text("Unsubscribe", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
+                                                        }
                                                     }
-                                                },
-                                                Modifier.padding(top = 8.dp), icon = if (subscribed) QtIcons.Check else QtIcons.Notifications, secondary = subscribed,
-                                            )
+                                                }
+                                            }
                                         }
                                     }
                                 }

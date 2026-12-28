@@ -106,12 +106,20 @@ fun VideoScreen(
     FullscreenEffect(fullscreen && !LocalPipMode.current)
     BackHandler(fullscreen) { fullscreen = false }
     val saved by vm.savedFlow.collectAsStateWithLifecycle()
+    val subscribed by vm.subscribedFlow.collectAsStateWithLifecycle()
+    val reaction by vm.reaction.collectAsStateWithLifecycle()
+    val notifPref by vm.notificationPref.collectAsStateWithLifecycle()
+    var showChannelNotif by remember { mutableStateOf(false) }
+    var recFilter by remember { mutableStateOf("All") }
     // SponsorBlock: a short note each time a sponsor / intro / … part was skipped.
     LaunchedEffect(vm) { vm.skipped.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
     if (details is LoadState.Success) AutoPipEffect(vm.player, playback)
-    // Back closes the video; only the picture-in-picture button sends it to the floating window.
+    // Back shrinks the active video seamlessly into the floating Mini-Player instead of killing playback.
     fun leave(toPip: Boolean = false) {
         if (toPip) { onPip(); return }
+        if (details is LoadState.Success && playback.current != null) {
+            vm.minimizeToMini()
+        }
         onBack()
     }
     BackHandler(!fullscreen) { leave() }
@@ -183,6 +191,7 @@ fun VideoScreen(
             is LoadState.Success -> {
                 val v = d.data
                 val comments by vm.comments.collectAsStateWithLifecycle()
+                val ex = com.edureminder.quicktube.core.designsystem.LocalQtExtras.current
                 LazyColumn(Modifier.weight(1f).readableWidth(960.dp), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
                     if (inQueue != null) item {
                         Row(
@@ -197,35 +206,146 @@ fun VideoScreen(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
+                    // Title + stats + "...more" description trigger
                     item {
-                        Row(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp), verticalAlignment = Alignment.Top) {
-                            Avatar(v.item.uploaderAvatar, 36, Modifier.clickable { v.item.uploaderUrl?.let(onChannel) })
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp).clickable { showAbout = true }) {
-                                Text(v.item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    listOf(v.item.uploader, Format.views(v.item.viewCount, v.item.isLive), v.uploadDate.orEmpty()).filter { it.isNotBlank() }.joinToString(" • "),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
+                        Column(
+                            Modifier.fillMaxWidth().clickable { showAbout = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(v.item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOf(
+                                    Format.views(v.item.viewCount, v.item.isLive),
+                                    v.uploadDate.orEmpty(),
+                                    "...more",
+                                ).filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                     }
+                    // Channel row with animated Subscribe pill + Notification Bell sheet trigger
                     item {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PillButton(
-                                "Download", { sheet.open(v.item.url, v.item) }, Modifier.weight(1f), icon = QtIcons.Download,
-                                enabled = !v.item.isLive,
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                Modifier.weight(1f).clickable { v.item.uploaderUrl?.let(onChannel) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Avatar(v.item.uploaderAvatar, 36)
+                                Column(Modifier.padding(horizontal = 10.dp)) {
+                                    Text(v.item.uploader, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (v.subscriberCount >= 0) {
+                                        Text("${Format.count(v.subscriberCount)} subscribers", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            com.edureminder.quicktube.core.designsystem.QtAnimatedSubscribePill(
+                                subscribed = subscribed,
+                                onClick = {
+                                    if (subscribed) showChannelNotif = true
+                                    else {
+                                        vm.toggleSubscribe()
+                                        Toast.makeText(context, "Subscribed to ${v.item.uploader}", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                             )
-                            QtIconButton(if (saved) QtIcons.Bookmark else QtIcons.BookmarkBorder, "Watch later", {
-                                vm.toggleSaved()
-                                Toast.makeText(context, if (saved) "Removed from Watch later" else "Saved to Watch later", Toast.LENGTH_SHORT).show()
-                            }, container = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(start = 12.dp),
-                                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                            // Background play stays in the player's options; this place is for local playlists.
-                            QtIconButton(QtIcons.PlaylistAdd, "Save to playlist", { savePlaylist = true },
-                                container = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(start = 8.dp))
-                            QtIconButton(QtIcons.MoreVert, "More", { showAbout = true }, container = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    // Horizontal scrollable YouTube action chip bar
+                    item {
+                        val likeCountLabel = if (v.likeCount >= 0) Format.count(v.likeCount + if (reaction == 1) 1 else 0) else "Like"
+                        androidx.compose.foundation.lazy.LazyRow(
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            item {
+                                Row(
+                                    Modifier
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (reaction != 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(50)).clickable { vm.toggleLike() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        com.edureminder.quicktube.core.designsystem.QtAnimatedLikeIcon(
+                                            liked = reaction == 1,
+                                            likedIcon = QtIcons.ThumbUp,
+                                            unlikedIcon = QtIcons.ThumbUp,
+                                            activeTint = MaterialTheme.colorScheme.primary,
+                                            inactiveTint = MaterialTheme.colorScheme.onSurface,
+                                            iconSize = 18.dp,
+                                        )
+                                        Text(likeCountLabel, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 2.dp))
+                                    }
+                                    Box(Modifier.width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)))
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(50)).clickable { vm.toggleDislike() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "Dislike",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (reaction == -1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                com.edureminder.quicktube.core.designsystem.QtChip(
+                                    text = "Share",
+                                    selected = false,
+                                    icon = QtIcons.Share,
+                                    onClick = {
+                                        context.startActivity(
+                                            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, v.item.url), "Share"),
+                                        )
+                                    },
+                                )
+                            }
+                            if (!v.item.isLive) {
+                                item {
+                                    com.edureminder.quicktube.core.designsystem.QtChip(
+                                        text = "Download",
+                                        selected = true,
+                                        icon = QtIcons.Download,
+                                        onClick = { sheet.open(v.item.url, v.item) },
+                                    )
+                                }
+                            }
+                            item {
+                                com.edureminder.quicktube.core.designsystem.QtChip(
+                                    text = if (saved) "Saved" else "Save",
+                                    selected = saved,
+                                    icon = if (saved) QtIcons.Bookmark else QtIcons.BookmarkBorder,
+                                    onClick = {
+                                        vm.toggleSaved()
+                                        Toast.makeText(context, if (saved) "Removed from Watch later" else "Saved to Watch later", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                            }
+                            item {
+                                com.edureminder.quicktube.core.designsystem.QtChip(
+                                    text = "Playlist",
+                                    selected = false,
+                                    icon = QtIcons.PlaylistAdd,
+                                    onClick = { savePlaylist = true },
+                                )
+                            }
+                            item {
+                                com.edureminder.quicktube.core.designsystem.QtChip(
+                                    text = "Report",
+                                    selected = false,
+                                    icon = QtIcons.Feedback,
+                                    onClick = { Toast.makeText(context, "Feedback noted", Toast.LENGTH_SHORT).show() },
+                                )
+                            }
                         }
                     }
                     // Chapters: tap one to jump there.
@@ -248,33 +368,100 @@ fun VideoScreen(
                             }
                         }
                     }
+                    // Comments preview card
                     item {
                         Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (ex.isDark) 0.78f else 0.95f))
                                 .clickable { showComments = true }.padding(14.dp),
                         ) {
-                            Text("Comments", style = MaterialTheme.typography.titleSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Comments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                if (comments.items.isNotEmpty()) {
+                                    Text(
+                                        " · ${comments.items.size}${if (comments.next != null) "+" else ""}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                             val first = comments.items.firstOrNull()
                             if (first != null) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CommentAvatar(first, 24)
                                 Text(first.text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(start = 10.dp))
                             } else Text(
-                                if (comments.loading) "Loading…" else comments.error?.let { "Comments unavailable" } ?: "No comments",
+                                if (comments.loading) "Loading…" else comments.error?.let { "Comments unavailable" } ?: "Tap to view comments",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
-                    item { Text("Up next", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp)) }
-                    items(v.related, key = { it.url }) { r ->
+                    // Recommendations ("More videos") + Filter chips
+                    item {
+                        Column(Modifier.padding(top = 14.dp, bottom = 6.dp)) {
+                            Text("More videos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                            val chLabel = "From ${v.item.uploader.take(18)}"
+                            androidx.compose.foundation.lazy.LazyRow(
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf("All", chLabel, "Related").forEach { chip ->
+                                    item {
+                                        com.edureminder.quicktube.core.designsystem.QtChip(chip, recFilter == chip, { recFilter = chip })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val filteredRelated = when {
+                        recFilter.startsWith("From ") -> v.related.filter { it.uploader.equals(v.item.uploader, ignoreCase = true) }.ifEmpty { v.related }
+                        recFilter == "Related" -> v.related.filterNot { it.uploader.equals(v.item.uploader, ignoreCase = true) }.ifEmpty { v.related }
+                        else -> v.related
+                    }
+                    items(filteredRelated, key = { it.url }) { r ->
                         MediaRow(r, onClick = { onOpen(r) }, onDownload = { sheet.open(r) })
                     }
                 }
                 if (showAbout) AboutSheet(v, vm, onDismiss = { showAbout = false }, onChannel = onChannel)
                 if (savePlaylist) com.edureminder.quicktube.core.playerui.SaveToPlaylistSheet(v.item, isMusic = false) { savePlaylist = false }
                 if (showComments) CommentsSheet(vm, onDismiss = { showComments = false })
+                if (showChannelNotif) {
+                    ModalBottomSheet(onDismissRequest = { showChannelNotif = false }) {
+                        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                            Text(
+                                "Notifications · ${v.item.uploader}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            )
+                            listOf("All", "Personalised", "None").forEach { mode ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        vm.setNotificationPref(mode)
+                                        showChannelNotif = false
+                                        Toast.makeText(context, "Notifications: $mode", Toast.LENGTH_SHORT).show()
+                                    }.padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                                ) {
+                                    Text(mode, style = MaterialTheme.typography.bodyLarge)
+                                    if (notifPref == mode) Icon(QtIcons.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    showChannelNotif = false
+                                    vm.toggleSubscribe()
+                                    Toast.makeText(context, "Unsubscribed", Toast.LENGTH_SHORT).show()
+                                }.padding(horizontal = 20.dp, vertical = 14.dp),
+                            ) {
+                                Text("Unsubscribe", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -283,40 +470,62 @@ fun VideoScreen(
 @Composable
 private fun AboutSheet(v: VideoDetails, vm: VideoViewModel, onDismiss: () -> Unit, onChannel: (String) -> Unit) {
     val context = LocalContext.current
-    val saved by vm.savedFlow.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
-            Text("About", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Text(v.item.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp))
+    var searchInVideo by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
+            Text("Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            Text(v.item.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 10.dp))
+            // Highlighted stat pills: Likes / Views / Date
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                @Composable
+                fun statPill(value: String, label: String, modifier: Modifier) {
+                    Column(
+                        modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 10.dp, horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (v.likeCount >= 0) statPill(Format.count(v.likeCount), "Likes", Modifier.weight(1f))
+                statPill(Format.views(v.item.viewCount, v.item.isLive).removeSuffix(" views"), "Views", Modifier.weight(1f))
+                statPill(v.uploadDate.orEmpty().ifBlank { "—" }, "Uploaded", Modifier.weight(1f))
+            }
             Row(Modifier.fillMaxWidth().clickable { v.item.uploaderUrl?.let(onChannel); onDismiss() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(v.item.uploaderAvatar, 40)
+                Avatar(v.item.uploaderAvatar, 38)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(v.item.uploader, fontWeight = FontWeight.SemiBold)
                     if (v.subscriberCount >= 0) Text("${Format.count(v.subscriberCount)} subscribers", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Row(Modifier.padding(vertical = 8.dp)) {
-                // Likes are shown, not given: liking needs a YouTube account.
-                if (v.likeCount >= 0) Row(Modifier.padding(horizontal = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(QtIcons.ThumbUp, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(" " + Format.count(v.likeCount), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = {
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, v.item.url), "Share"))
-                }) { Icon(QtIcons.Share, null); Text(" Share") }
-                TextButton(onClick = vm::toggleSaved) {
-                    Icon(if (saved) QtIcons.Bookmark else QtIcons.BookmarkBorder, null)
-                    Text(if (saved) " Saved" else " Watch later")
+            // Search inside this video description / chapters
+            androidx.compose.material3.OutlinedTextField(
+                value = searchInVideo,
+                onValueChange = { searchInVideo = it },
+                label = { Text("Search inside this video") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            )
+            if (v.chapters.isNotEmpty()) {
+                val matchedChapters = if (searchInVideo.isBlank()) v.chapters else v.chapters.filter { it.title.contains(searchInVideo, ignoreCase = true) }
+                if (matchedChapters.isNotEmpty()) {
+                    Text("Chapters", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+                    matchedChapters.forEach { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { vm.player.seekTo(c.startMs); onDismiss() }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(Format.duration(c.startMs / 1000), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(56.dp))
+                            Text(c.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 }
             }
-            HorizontalDivider()
-            Text(
-                listOf(Format.views(v.item.viewCount, v.item.isLive), v.uploadDate.orEmpty()).filter { it.isNotBlank() }.joinToString("  "),
-                style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp),
-            )
-            Description(v.description, v.item.url, onSeek = { vm.player.seekTo(it) }, onOpen = { u ->
+            val displayHtml = if (searchInVideo.isBlank()) v.description else v.description.lines().filter { it.contains(searchInVideo, ignoreCase = true) }.joinToString("\n").ifBlank { "No matching lines in description." }
+            Description(displayHtml, v.item.url, onSeek = { vm.player.seekTo(it); onDismiss() }, onOpen = { u ->
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setPackage(context.packageName)) }
                     .onFailure { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))) } }
             })
@@ -327,15 +536,48 @@ private fun AboutSheet(v: VideoDetails, vm: VideoViewModel, onDismiss: () -> Uni
 @Composable
 private fun CommentsSheet(vm: VideoViewModel, onDismiss: () -> Unit) {
     val ui by vm.comments.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var sortMode by remember { mutableStateOf("Top") }
+    var draft by remember { mutableStateOf("") }
     // One open state only: Back always closes it (with a half-open state, opening replies made Back only collapse it).
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Text("Comments", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        val state = rememberLazyListState()
-        state.OnNearEnd { vm.loadComments() }
-        LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 640.dp)) {
-            items(ui.items) { CommentRow(it, vm) }
-            if (ui.loading) item { FooterLoading() }
-            if (!ui.loading && ui.items.isEmpty()) item { Text("No comments", Modifier.padding(16.dp)) }
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                Text("Comments${if (ui.items.isNotEmpty()) " (${ui.items.size}${if (ui.next != null) "+" else ""})" else ""}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    com.edureminder.quicktube.core.designsystem.QtChip("Top", sortMode == "Top", { sortMode = "Top" })
+                    com.edureminder.quicktube.core.designsystem.QtChip("Newest", sortMode == "Newest", { sortMode = "Newest" })
+                }
+            }
+            val displayed = if (sortMode == "Newest") ui.items.asReversed() else ui.items
+            val state = rememberLazyListState()
+            state.OnNearEnd { vm.loadComments() }
+            LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 500.dp)) {
+                items(displayed) { CommentRow(it, vm) }
+                if (ui.loading) item { FooterLoading() }
+                if (!ui.loading && displayed.isEmpty()) item { Text("No comments", Modifier.padding(16.dp)) }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("Add a comment…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    enabled = draft.isNotBlank(),
+                    onClick = {
+                        draft = ""
+                        Toast.makeText(context, "Posting comments requires YouTube sign-in inside the browser", Toast.LENGTH_SHORT).show()
+                    },
+                ) { Text("Post") }
+            }
         }
     }
 }
@@ -343,6 +585,7 @@ private fun CommentsSheet(vm: VideoViewModel, onDismiss: () -> Unit) {
 @Composable
 private fun CommentRow(c: Comment, vm: VideoViewModel? = null, indent: Boolean = false) {
     var open by remember { mutableStateOf(false) }
+    var liked by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf<List<Comment>>(emptyList()) }
     var next by remember { mutableStateOf<Any?>(c.replies) }
     var loading by remember { mutableStateOf(false) }
@@ -361,9 +604,17 @@ private fun CommentRow(c: Comment, vm: VideoViewModel? = null, indent: Boolean =
         Column(Modifier.padding(start = 12.dp)) {
             Text(listOfNotNull(c.author, c.date).joinToString(" • "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(c.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(QtIcons.ThumbUp, null, Modifier.padding(end = 4.dp).heightIn(max = 14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (c.likeCount > 0) Format.count(c.likeCount.toLong()) else "", style = MaterialTheme.typography.labelSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { liked = !liked }.padding(vertical = 2.dp)) {
+                com.edureminder.quicktube.core.designsystem.QtAnimatedLikeIcon(
+                    liked = liked,
+                    likedIcon = QtIcons.ThumbUp,
+                    unlikedIcon = QtIcons.ThumbUp,
+                    activeTint = MaterialTheme.colorScheme.primary,
+                    inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    iconSize = 14.dp,
+                )
+                val count = c.likeCount + if (liked) 1 else 0
+                if (count > 0) Text(Format.count(count.toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // YouTube's "View 12 replies": opens the thread under the comment.
             if (c.replyCount > 0 && c.replies != null && vm != null) Text(

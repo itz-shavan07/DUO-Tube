@@ -192,10 +192,41 @@ fun VideoPlayerBox(
         Box(Modifier.fillMaxSize().playerGestures(gestures))
         if ((state.isBuffering || (poster != null && state.videoWidth == 0 && state.error == null)) && !(controlsVisible && overlayControls)) PlayerSpinner()
         state.error?.let { err ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                Text("An error occurred. Tap to retry.", color = Color.White, style = MaterialTheme.typography.bodyMedium)
-                Text(err, color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                if (onRetry != null) QtIconButton(QtIcons.Replay, "Retry", onRetry, tint = Color.White)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .border(0.9.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                Icon(QtIcons.Error, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(28.dp))
+                Text(
+                    err,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (onRetry != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.18f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            .pressable(scaleDown = 0.94f, onClick = onRetry)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(QtIcons.Replay, "Retry", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Tap to retry", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
         // Captions sit above the bottom controls while they show, near the bottom edge otherwise.

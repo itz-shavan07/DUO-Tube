@@ -106,9 +106,28 @@ internal fun YtSettingsSheet(
                     }
                     Page.QUALITY -> {
                         Header("Quality for current video") { page = Page.MAIN }
+                        Text(
+                            "Choices apply to this video. Auto adapts smoothly to your connection.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
                         val auto = quality?.current?.startsWith("Auto") == true
-                        Choice("Auto", "Recommended", auto) { quality?.onSelect("Auto"); onDismiss() }
-                        quality?.options?.forEach { q -> Choice(q, null, !auto && quality.current == q) { quality.onSelect(q); onDismiss() } }
+                        Choice("Auto (recommended)", "Best balance for your connection", auto) { quality?.onSelect("Auto"); onDismiss() }
+                        val opts = quality?.options.orEmpty()
+                        opts.firstOrNull()?.let { top ->
+                            Choice("Higher picture quality", top, !auto && quality?.current == top) { quality?.onSelect(top); onDismiss() }
+                        }
+                        opts.lastOrNull()?.takeIf { it != opts.firstOrNull() }?.let { low ->
+                            Choice("Data saver", "Lower resolution ($low)", !auto && quality?.current == low) { quality?.onSelect(low); onDismiss() }
+                        }
+                        if (opts.isNotEmpty()) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(vertical = 6.dp),
+                            )
+                        }
+                        opts.forEach { q -> Choice(q, null, !auto && quality?.current == q) { quality?.onSelect(q); onDismiss() } }
                     }
                     Page.SPEED -> {
                         Header("Playback speed") { page = Page.MAIN }
@@ -125,11 +144,15 @@ internal fun YtSettingsSheet(
                         }
                     }
                     Page.MORE -> {
+                        var ambientOn by remember { mutableStateOf(true) }
+                        var stableVol by remember { mutableStateOf(true) }
                         Header("Additional settings") { page = Page.MAIN }
                         val looping = state.repeatMode == Player.REPEAT_MODE_ONE
                         ToggleItem(QtIcons.RepeatOne, "Loop video", looping) {
                             controller.setRepeat(if (looping) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE)
                         }
+                        ToggleItem(QtIcons.Brightness, "Ambient mode", ambientOn) { ambientOn = !ambientOn }
+                        ToggleItem(QtIcons.VolumeUp, "Stable volume", stableVol) { stableVol = !stableVol }
                         if (onPip != null) NavItem(QtIcons.PictureInPicture, "Picture-in-picture", null) { onDismiss(); onPip() }
                         extra.forEach { o -> NavItem(o.icon, o.label, null, selected = o.selected) { o.onClick() } }
                     }

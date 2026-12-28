@@ -59,4 +59,18 @@ class VaultHelpersTest {
         assertTrue(other.exists())
         assertEquals(1, parts.listFiles()!!.size)
     }
+
+    @Test
+    fun recoveryHelpersNormalizeAndVerify() {
+        val key = PinHash.generateRecoveryKey()
+        assertEquals(19, key.length)
+        assertTrue(key.matches(Regex("[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}")))
+        val hashedKey = PinHash.hash(PinHash.normalizeRecoveryKey(key), iterations = 10_000)
+        assertTrue(PinHash.matches(PinHash.normalizeRecoveryKey(key.lowercase().replace("-", " ")), hashedKey))
+        assertFalse(PinHash.matches(PinHash.normalizeRecoveryKey("AAAA-BBBB-CCCC-DDDD"), hashedKey))
+
+        val hashedAnswer = PinHash.hash(PinHash.normalizeAnswer("  Blue Sky "), iterations = 10_000)
+        assertTrue(PinHash.matches(PinHash.normalizeAnswer("blue sky"), hashedAnswer))
+        assertFalse(PinHash.matches(PinHash.normalizeAnswer("red sky"), hashedAnswer))
+    }
 }

@@ -247,7 +247,18 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
                 if (current.artwork != null) AsyncImage(current.artwork, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(current.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.isPlaying) {
+                        com.edureminder.quicktube.core.designsystem.QtEqualizerBars(
+                            playing = true,
+                            color = MaterialTheme.colorScheme.primary,
+                            barCount = 3,
+                            height = 11.dp,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                    }
+                    Text(current.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
                 if (current.artist.isNotBlank()) Text(current.artist, maxLines = 1, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -260,10 +271,20 @@ fun MiniPlayer(onExpand: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.size(4.dp))
             }
-            QtIconButton(
-                if (state.isPlaying) QtIcons.Pause else QtIcons.Play, "Play/Pause", controller::togglePlay,
-                size = 40.dp, iconSize = 21.dp, style = QtIconStyle.FILLED,
-            )
+            Box(
+                Modifier.size(40.dp)
+                    .clip(CircleShape)
+                    .background(ex.brand, CircleShape)
+                    .border(0.9.dp, Color.White.copy(alpha = if (ex.isDark) 0.28f else 0.55f), CircleShape)
+                    .pressable(scaleDown = 0.88f, haptic = true, onClick = controller::togglePlay),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.edureminder.quicktube.core.designsystem.QtAnimatedPlayPauseIcon(
+                    playing = state.isPlaying,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    iconSize = 21.dp,
+                )
+            }
             QtIconButton(
                 QtIcons.Close, "Close", controller::stop,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,

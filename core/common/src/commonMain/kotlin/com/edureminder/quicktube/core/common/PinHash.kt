@@ -117,5 +117,21 @@ object PinHash {
         }
     }
 
+    /** Generates a 16-character grouped recovery key (e.g. ABCD-EFGH-JKLM-NPQR) using SecureRandom. */
+    fun generateRecoveryKey(): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val rnd = SecureRandom()
+        return (0 until 16).map { alphabet[rnd.nextInt(alphabet.length)] }
+            .chunked(4) { it.joinToString("") }
+            .joinToString("-")
+    }
+
+    /** Strips dashes/spaces and uppercases a recovery key for constant comparison. */
+    fun normalizeRecoveryKey(raw: String): String =
+        raw.replace("-", "").replace(" ", "").trim().uppercase()
+
+    /** Trims and lowercases a security question answer before hashing or matching. */
+    fun normalizeAnswer(raw: String): String = raw.trim().lowercase()
+
     private const val HEX = "0123456789abcdef"
 }
