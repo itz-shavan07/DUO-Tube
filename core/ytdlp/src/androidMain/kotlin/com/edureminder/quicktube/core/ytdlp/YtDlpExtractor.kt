@@ -115,18 +115,18 @@ class YtDlpExtractor(private val context: Context) : UniversalExtractor {
     }
 
     private fun extractOnce(url: String, headers: Map<String, String>): ExtractedPage? {
+        if (!com.edureminder.quicktube.core.common.SecurityValidators.isSafeExtractorUrl(url)) return null
         val req = YoutubeDLRequest(url).apply {
             addOption("--dump-single-json")
             addOption("--no-playlist")
             addOption("--no-warnings")
-            addOption("--no-check-certificates")
             addOption("--socket-timeout", "20")
             headers["User-Agent"]?.let { addOption("--user-agent", it) }
             headers["Referer"]?.let { addOption("--referer", it) }
             headers["Cookie"]?.let { addOption("--add-header", "Cookie:$it") }
         }
         val out = runCatching { YoutubeDL.getInstance().execute(req).out }
-            .onFailure { Log.w(TAG, "yt-dlp failed for $url: ${it.message?.takeLast(600)}") }
+            .onFailure { Log.w(TAG, "yt-dlp extraction failed (${it.javaClass.simpleName})") }
             .getOrNull() ?: return null
         val root = runCatching { json.parseToJsonElement(out).jsonObject }.getOrNull() ?: return null
         // A playlist/multi-video page: take its first real entry.

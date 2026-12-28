@@ -24,5 +24,7 @@ class SignInWindowTest {
         assertTrue(isSignInUrl("https://example.com/social/google?next=/"))
         assertFalse(isSignInUrl("https://ads.example-network.com/click?id=42"))
         assertFalse(isSignInUrl("https://www.casino-bonus.example/landing"))
+        assertFalse(isSignInUrl("https://evil.example/google"))
+        assertFalse(isSignInUrl("http://accounts.google.com/o/oauth2/v2/auth"))
     }
 }

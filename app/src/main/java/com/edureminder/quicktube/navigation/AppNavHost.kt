@@ -76,6 +76,7 @@ import com.edureminder.quicktube.feature.settings.AboutScreen
 import com.edureminder.quicktube.feature.settings.DownloadSettingsScreen
 import com.edureminder.quicktube.feature.settings.NotificationSettingsScreen
 import com.edureminder.quicktube.feature.settings.PlayerSettingsScreen
+import com.edureminder.quicktube.feature.settings.PrivacySettingsScreen
 import com.edureminder.quicktube.feature.settings.RegionScreen
 import com.edureminder.quicktube.feature.settings.SettingsActions
 import com.edureminder.quicktube.feature.settings.SettingsScreen
@@ -325,6 +326,7 @@ fun AppNavHost(nav: NavHostController) {
                         playerSettings = { nav.navigate(PlayerSettingsRoute) },
                         notificationSettings = { nav.navigate(NotificationSettingsRoute) },
                         theme = { nav.navigate(ThemeSettingsRoute) },
+                        privacySettings = { nav.navigate(PrivacySettingsRoute) },
                         recycleBin = { nav.navigate(RecycleBinRoute) },
                         deletedHistory = { nav.navigate(DeletedHistoryRoute) },
                         statusSaver = { nav.navigate(StatusSaverRoute) },
@@ -340,6 +342,12 @@ fun AppNavHost(nav: NavHostController) {
             composable<PlayerSettingsRoute> { PlayerSettingsScreen(nav::popBackStack) }
             composable<NotificationSettingsRoute> { NotificationSettingsScreen(nav::popBackStack) }
             composable<ThemeSettingsRoute> { ThemeSettingsScreen(nav::popBackStack) }
+            composable<PrivacySettingsRoute> {
+                PrivacySettingsScreen(
+                    onBack = nav::popBackStack,
+                    onOpenVault = { nav.navigate(VaultRoute) },
+                )
+            }
             composable<LanguageRoute> { RegionScreen(nav::popBackStack) }
             composable<AboutRoute> { AboutScreen(nav::popBackStack) }
             composable<RecycleBinRoute> { RecycleBinScreen(nav::popBackStack, onHistory = { nav.navigate(DeletedHistoryRoute) }) }

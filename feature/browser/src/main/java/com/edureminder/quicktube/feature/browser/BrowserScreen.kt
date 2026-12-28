@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -194,11 +195,12 @@ private class PageFetcher {
 
     /** [fetch] with request headers (an API that only answers its own web app). */
     suspend fun fetchWith(url: String, headers: Map<String, String>): String? {
+        val safeUrl = safeBridgeHttpUrl(url) ?: return null
         val view = webView ?: return null
         val id = java.util.UUID.randomUUID().toString()
         val d = kotlinx.coroutines.CompletableDeferred<String?>()
         pending[id] = d
-        val js = "fetch(" + org.json.JSONObject.quote(url) + ",{credentials:'include',headers:" + org.json.JSONObject(headers) + "})" +
+        val js = "fetch(" + org.json.JSONObject.quote(safeUrl) + ",{credentials:'include',headers:" + org.json.JSONObject(headers) + "})" +
             ".then(function(r){return r.ok?r.text():null})" +
             ".then(function(t){QtFetch.fetchResult('" + id + "',t)}).catch(function(){QtFetch.fetchResult('" + id + "',null)});"
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { view.evaluateJavascript(js, null) }
@@ -224,7 +226,13 @@ fun BrowserScreen(
 ) {
     val vm = koinViewModel<BrowserViewModel>(key = stateKey)
     val fetcher = remember { PageFetcher() }
-    LaunchedEffect(Unit) { vm.autoDownload = autoDownload; vm.pageFetch = fetcher::fetch; vm.apiFetch = fetcher::fetchWith; vm.recordHistory = !silent }
+    var privateMode by remember { mutableStateOf(false) }
+    var shieldEnabled by remember { mutableStateOf(true) }
+    var blockedTrackers by remember { mutableIntStateOf(0) }
+    val currentPrivateMode by rememberUpdatedState(privateMode)
+    val currentShieldEnabled by rememberUpdatedState(shieldEnabled)
+    LaunchedEffect(Unit) { vm.autoDownload = autoDownload; vm.pageFetch = fetcher::fetch; vm.apiFetch = fetcher::fetchWith }
+    LaunchedEffect(silent, privateMode) { vm.recordHistory = !silent && !privateMode }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val saved by vm.bookmarked.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -293,13 +301,21 @@ fun BrowserScreen(
                             .pressable(scaleDown = 0.98f, onClick = { address = androidx.compose.ui.text.input.TextFieldValue(ui.url, androidx.compose.ui.text.TextRange(0, ui.url.length)); editing = true }).padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(if (ui.url.startsWith("https")) QtIcons.Lock else QtIcons.Public, null, Modifier.size(15.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(if (privateMode || ui.url.startsWith("https")) QtIcons.Lock else QtIcons.Public, null, Modifier.size(15.dp),
+                            tint = if (privateMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(Modifier.padding(start = 8.dp)) {
                             Text(ui.title.ifBlank { Urls.host(ui.url).orEmpty() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelLarge)
-                            Text(Urls.host(ui.url).orEmpty(), maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                buildString {
+                                    if (privateMode) append("Private · ")
+                                    append(Urls.host(ui.url).orEmpty())
+                                    if (blockedTrackers > 0 && shieldEnabled) append(" · $blockedTrackers blocked")
+                                },
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (privateMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -307,6 +323,28 @@ fun BrowserScreen(
                 Box {
                     QtIconButton(QtIcons.MoreVert, "More", { menu = true })
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text(if (privateMode) "Private mode: ON" else "Private mode: OFF") }, leadingIcon = {
+                            Icon(QtIcons.Lock, null, tint = if (privateMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }, onClick = {
+                            privateMode = !privateMode
+                            if (privateMode) {
+                                webView?.clearHistory()
+                                webView?.clearFormData()
+                                Toast.makeText(context, "Private mode enabled — history won't be saved", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Private mode disabled", Toast.LENGTH_SHORT).show()
+                            }
+                            menu = false
+                        })
+                        DropdownMenuItem(text = {
+                            Text(if (shieldEnabled) "Privacy Shield: ON ($blockedTrackers)" else "Privacy Shield: OFF")
+                        }, leadingIcon = {
+                            Icon(QtIcons.Shield, null, tint = if (shieldEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }, onClick = {
+                            shieldEnabled = !shieldEnabled
+                            webView?.reload()
+                            menu = false
+                        })
                         DropdownMenuItem(text = { Text(if (saved) "Saved" else "Save page") }, leadingIcon = {
                             Icon(if (saved) QtIcons.Bookmark else QtIcons.BookmarkBorder, null)
                         }, onClick = { vm.toggleBookmark(); menu = false })
@@ -403,24 +441,24 @@ fun BrowserScreen(
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 val u = request.url.toString()
                                 if (duoBlockedUrl(u)) { view.loadDataWithBaseURL(null, duoBlockResponseHtml(), "text/html", "UTF-8", null); return true }
-                                if (u.startsWith("http")) return false
+                                if (u.startsWith("http://", ignoreCase = true) || u.startsWith("https://", ignoreCase = true)) return false
                                 // The invisible page behind the share sheet must never open another app (e.g. Facebook's
                                 // "open in app" bounce); it stays on the web page.
+                                val fallback = safeFallbackUrl(u)
                                 if (silent) {
-                                    runCatching { Intent.parseUri(u, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") }
-                                        .getOrNull()?.takeIf { it.startsWith("http") }?.let(view::loadUrl)
+                                    fallback?.let(view::loadUrl)
                                     return true
                                 }
-                                val intent = runCatching {
-                                    if (u.startsWith("intent:")) Intent.parseUri(u, Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, Uri.parse(u))
-                                }.getOrNull() ?: return true
                                 // Sites try to bounce visitors into their app; stay in the browser unless the user tapped a link.
-                                val fallback = intent.getStringExtra("browser_fallback_url")
                                 if (!request.hasGesture()) {
-                                    if (fallback != null) view.loadUrl(fallback)
+                                    fallback?.let(view::loadUrl)
                                     return true
                                 }
-                                runCatching { view.context.startActivity(intent) }.onFailure { if (fallback != null) view.loadUrl(fallback) }
+                                val intent = sanitizeExternalIntent(u, view.context.packageName) ?: run {
+                                    fallback?.let(view::loadUrl)
+                                    return true
+                                }
+                                runCatching { view.context.startActivity(intent) }.onFailure { fallback?.let(view::loadUrl) }
                                 return true
                             }
 
@@ -437,8 +475,8 @@ fun BrowserScreen(
                             override fun onPageFinished(view: WebView, url: String) {
                                 vm.onPageFinished(url, view.title)
                                 // The WebView writes cookies to disk only every ~30 s: a sign-in followed by closing the app
-                                // (swiped away, killed in the background) would be lost. Save them as soon as a page is in.
-                                CookieManager.getInstance().flush()
+                                // (swiped away, killed in the background) would be lost. Skip persistence in Private mode.
+                                if (!currentPrivateMode) CookieManager.getInstance().flush()
                                 if (silent) view.evaluateJavascript(SILENT_JS, null)
                                 view.evaluateJavascript(SNIFF_JS, null)
                                 grabHtml(view, vm)
@@ -461,6 +499,10 @@ fun BrowserScreen(
                             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                                 val u = request.url.toString()
                                 if (duoBlockedUrl(u)) return duoBlockResponse()
+                                if (currentShieldEnabled && isBlockedTrackerUrl(u)) {
+                                    view.post { blockedTrackers += 1 }
+                                    return duoTrackerBlockResponse()
+                                }
                                 val path = request.url.path.orEmpty().lowercase()
                                 if (path.endsWith(".mp4") || path.endsWith(".m4v") || path.endsWith(".m4a") || path.endsWith(".mp3") ||
                                     path.endsWith(".webm") || path.endsWith(".mov") || path.endsWith(".flv") || path.endsWith(".m3u8") ||
@@ -554,12 +596,18 @@ fun BrowserScreen(
         )
     }
 
-    // Leaving the browser or the app keeps the sessions too.
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { CookieManager.getInstance().flush() }
+    // Leaving the browser or the app keeps the sessions too (unless Private mode is active).
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        if (!currentPrivateMode) CookieManager.getInstance().flush()
+    }
     DisposableEffect(Unit) {
         onDispose {
             signInWindows.close()
-            CookieManager.getInstance().flush()
+            if (currentPrivateMode) {
+                webView?.apply { clearCache(true); clearHistory(); clearFormData() }
+            } else {
+                CookieManager.getInstance().flush()
+            }
             fetcher.webView = null
             vm.pageFetch = null
             vm.apiFetch = null

@@ -1,7 +1,14 @@
 package com.edureminder.quicktube.feature.tools
 
-import com.edureminder.quicktube.core.designsystem.QtIconButton
-import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.os.CancellationSignal
+import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,8 +27,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -30,40 +38,130 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.edureminder.quicktube.core.common.Format
+import com.edureminder.quicktube.core.designsystem.QtIconButton
 import com.edureminder.quicktube.core.designsystem.QtTopBar
+import com.edureminder.quicktube.core.designsystem.icon.QtIcons
 import com.edureminder.quicktube.core.model.ContentType
 import com.edureminder.quicktube.core.model.DownloadTask
 import com.edureminder.quicktube.core.ui.EmptyBox
 import com.edureminder.quicktube.core.ui.LoadingBox
+import kotlinx.coroutines.delay
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun VaultScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit) {
     val vm = koinViewModel<VaultViewModel>()
     val pin by vm.pin.collectAsStateWithLifecycle()
+    val appSettings by vm.appSettings.collectAsStateWithLifecycle()
     val unlocked by vm.unlocked.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) { onDispose { vm.lock() } }
-    Scaffold(topBar = { QtTopBar("Vault", onBack) }) { pad ->
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    var showMenu by remember { mutableStateOf(false) }
+    var changingPin by remember { mutableStateOf(false) }
+
+    // Always block screenshots and recents preview while Vault is visible.
+    DisposableEffect(activity, appSettings.screenshotProtection) {
+        val window = activity?.window
+        val hadSecure = window?.attributes?.flags?.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            vm.lock()
+            if (!hadSecure && !appSettings.screenshotProtection) {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (appSettings.vaultAutoLockOnBackground) {
+            vm.lock()
+            changingPin = false
+        }
+    }
+
+    val biometricAvailable = remember(context) { canAuthenticateBiometric(context) }
+
+    Scaffold(
+        topBar = {
+            QtTopBar("Vault", onBack) {
+                if (unlocked && !changingPin) {
+                    Box {
+                        QtIconButton(QtIcons.MoreVert, "Vault options", { showMenu = true })
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Change PIN") },
+                                leadingIcon = { Icon(QtIcons.Lock, null) },
+                                onClick = { showMenu = false; changingPin = true },
+                            )
+                            if (biometricAvailable) {
+                                DropdownMenuItem(
+                                    text = { Text(if (appSettings.vaultBiometricEnabled) "Disable biometric unlock" else "Enable biometric unlock") },
+                                    leadingIcon = { Icon(QtIcons.Shield, null) },
+                                    onClick = {
+                                        showMenu = false
+                                        vm.setBiometricEnabled(!appSettings.vaultBiometricEnabled)
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Lock now") },
+                                leadingIcon = { Icon(QtIcons.Lock, null) },
+                                onClick = { showMenu = false; vm.lock() },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
             when {
                 pin == "loading" -> LoadingBox()
                 pin == null -> PinPad("Create a 4-digit PIN", confirmStep = true) { vm.setPin(it); true }
-                !unlocked -> PinPad("Enter PIN") { vm.tryUnlock(it) }
+                changingPin -> PinPad("Enter a new 4-digit PIN", confirmStep = true) {
+                    vm.changePin(it)
+                    changingPin = false
+                    Toast.makeText(context, "Vault PIN updated", Toast.LENGTH_SHORT).show()
+                    true
+                }
+                !unlocked -> {
+                    val onBiometric = if (appSettings.vaultBiometricEnabled && biometricAvailable && activity != null) {
+                        {
+                            promptBiometricUnlock(
+                                activity = activity,
+                                onSuccess = { vm.unlockWithBiometric() },
+                                onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+                            )
+                        }
+                    } else null
+                    PinPad(
+                        title = "Enter PIN",
+                        lockoutUntilMs = appSettings.vaultLockoutUntilMs,
+                        onBiometricClick = onBiometric,
+                        onComplete = { vm.tryUnlock(it) },
+                    )
+                }
                 else -> VaultContent(vm, onOpenPlayer)
             }
         }
@@ -116,14 +214,33 @@ private fun VaultContent(vm: VaultViewModel, onOpenPlayer: () -> Unit) {
     }
 }
 
-/** Numeric keypad; with [confirmStep] asks for the PIN twice. Returns false from [onComplete] to shake/reset. */
+/** Numeric keypad with optional confirmation, persistent brute-force cooldown, and optional biometric trigger. */
 @Composable
-fun PinPad(title: String, confirmStep: Boolean = false, onComplete: (String) -> Boolean) {
+fun PinPad(
+    title: String,
+    confirmStep: Boolean = false,
+    lockoutUntilMs: Long = 0L,
+    onBiometricClick: (() -> Unit)? = null,
+    onComplete: (String) -> Boolean,
+) {
     var entered by remember { mutableStateOf("") }
     var first by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    val remainingSec = ((lockoutUntilMs - nowMs).coerceAtLeast(0L) + 999L) / 1000L
+    val isLockedOut = !confirmStep && remainingSec > 0L
+
+    LaunchedEffect(lockoutUntilMs) {
+        while (System.currentTimeMillis() < lockoutUntilMs) {
+            nowMs = System.currentTimeMillis()
+            delay(500L)
+        }
+        nowMs = System.currentTimeMillis()
+    }
+
     fun press(d: String) {
-        if (entered.length >= 4) return
+        if (isLockedOut || entered.length >= 4) return
         entered += d
         error = null
         if (entered.length == 4) {
@@ -132,10 +249,17 @@ fun PinPad(title: String, confirmStep: Boolean = false, onComplete: (String) -> 
             else if (!onComplete(entered)) { error = "Wrong PIN"; entered = "" }
         }
     }
+
+    val statusText = when {
+        isLockedOut -> "Too many attempts · Try again in ${remainingSec}s"
+        error != null -> error!!
+        else -> " "
+    }
+
     Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(QtIcons.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Text(if (confirmStep && first != null) "Confirm your PIN" else title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-        Text(error ?: " ", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Text(statusText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         Row(Modifier.padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             repeat(4) { i ->
                 Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < entered.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant))
@@ -147,7 +271,10 @@ fun PinPad(title: String, confirmStep: Boolean = false, onComplete: (String) -> 
                     Box(
                         Modifier.size(72.dp).clip(CircleShape)
                             .background(if (k.isEmpty()) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .combinedClickable(enabled = k.isNotEmpty(), onClick = { if (k == "<") entered = entered.dropLast(1) else press(k) }),
+                            .combinedClickable(
+                                enabled = k.isNotEmpty() && !isLockedOut,
+                                onClick = { if (k == "<") entered = entered.dropLast(1) else press(k) },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (k == "<") Icon(QtIcons.Backspace, "Delete")
@@ -156,6 +283,66 @@ fun PinPad(title: String, confirmStep: Boolean = false, onComplete: (String) -> 
                 }
             }
         }
+        if (onBiometricClick != null) {
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onBiometricClick) {
+                Icon(QtIcons.Shield, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Unlock with biometrics")
+            }
+        }
         Spacer(Modifier.height(16.dp))
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
+private fun canAuthenticateBiometric(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    val bm = context.getSystemService(BiometricManager::class.java) ?: return false
+    val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK)
+    } else {
+        @Suppress("DEPRECATION")
+        bm.canAuthenticate()
+    }
+    return result == BiometricManager.BIOMETRIC_SUCCESS
+}
+
+private fun promptBiometricUnlock(
+    activity: Activity,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+    val executor = ContextCompat.getMainExecutor(activity)
+    val builder = BiometricPrompt.Builder(activity)
+        .setTitle("Unlock DUO Vault")
+        .setSubtitle("Verify your identity to access private files")
+        .setNegativeButton("Use PIN", executor) { _, _ -> }
+    val prompt = builder.build()
+    prompt.authenticate(
+        CancellationSignal(),
+        executor,
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                onSuccess()
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
+                    errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                ) {
+                    onError(errString?.toString() ?: "Biometric authentication failed")
+                }
+            }
+        },
+    )
 }

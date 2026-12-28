@@ -45,6 +45,7 @@ class SettingsActions(
     val playerSettings: () -> Unit,
     val notificationSettings: () -> Unit,
     val theme: () -> Unit,
+    val privacySettings: () -> Unit,
     val recycleBin: () -> Unit,
     val deletedHistory: () -> Unit,
     val statusSaver: () -> Unit,
@@ -111,7 +112,13 @@ fun SettingsScreen(actions: SettingsActions) {
         item { GroupLabel("Privacy") }
         item {
             QtCard {
-                NavRow(QtIcons.Shield, "Data collection disabled", "This DUO build has no analytics or crash-reporting SDK.", tint = Green, onClick = {})
+                NavRow(
+                    QtIcons.Shield,
+                    "Privacy & Security",
+                    "Screenshot lock, Vault auto-lock, HTTPS policy, clear data",
+                    tint = Green,
+                    onClick = actions.privacySettings,
+                )
             }
         }
         item { GroupLabel("Info") }

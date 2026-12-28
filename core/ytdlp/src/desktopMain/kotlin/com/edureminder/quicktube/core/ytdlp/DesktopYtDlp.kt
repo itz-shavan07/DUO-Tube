@@ -85,12 +85,14 @@ class DesktopYtDlpExtractor(client: OkHttpClient) : UniversalExtractor {
     }
 
     private fun extractOnce(url: String, headers: Map<String, String>): ExtractedPage? {
+        if (!com.edureminder.quicktube.core.common.SecurityValidators.isSafeExtractorUrl(url)) return null
         val bin = binary() ?: return null
         val cmd = buildList {
-            addAll(listOf(bin, "--dump-single-json", "--no-playlist", "--no-warnings", "--no-check-certificates", "--socket-timeout", "20"))
+            addAll(listOf(bin, "--dump-single-json", "--no-playlist", "--no-warnings", "--socket-timeout", "20"))
             headers["User-Agent"]?.let { addAll(listOf("--user-agent", it)) }
             headers["Referer"]?.let { addAll(listOf("--referer", it)) }
             headers["Cookie"]?.let { addAll(listOf("--add-header", "Cookie:$it")) }
+            add("--")
             add(url)
         }
         val out = run(cmd, 90) ?: return null
@@ -109,7 +111,7 @@ class DesktopYtDlpExtractor(client: OkHttpClient) : UniversalExtractor {
             if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) { p.destroyForcibly(); return@runCatching null }
             reader.join(5_000)
             if (p.exitValue() != 0) {
-                QtLog.w(TAG, "yt-dlp exited with ${p.exitValue()}: ${err.readText().takeLast(300)}")
+                QtLog.w(TAG, "yt-dlp exited with code ${p.exitValue()}")
                 return@runCatching null
             }
             out.toString()

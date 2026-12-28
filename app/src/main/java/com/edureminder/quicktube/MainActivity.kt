@@ -91,6 +91,14 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
+            DisposableEffect(s.screenshotProtection) {
+                if (s.screenshotProtection) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                onDispose {}
+            }
             AppTheme(s) {
                 LaunchUpdateChecker(BuildConfig.VERSION_NAME)
                 // Back on the first screen: leave like the home button would. Handled here (registered before the
