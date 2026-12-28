@@ -73,4 +73,18 @@ class BrowserContentFilterTest {
         assertFalse(isBlockedTrackerUrl("https://youtube.com/watch?v=abc"))
         assertFalse(isBlockedTrackerUrl("https://notdoubleclick.net/app"))
     }
+
+    @Test
+    fun sanitizesFrameIdsAndBridgeHeaders() {
+        assertEquals("frame_1:abc-2.0script", safeBridgeFrameId("frame_1:abc-2.0<script>"))
+        val cleaned = sanitizeBridgeHeaders(
+            mapOf(
+                "X-Custom-Header" to "ok",
+                "Cookie" to "secret=1",
+                "Host" to "evil.example",
+                "X-Bad" to "line1\r\nline2",
+            ),
+        )
+        assertEquals(mapOf("X-Custom-Header" to "ok"), cleaned)
+    }
 }

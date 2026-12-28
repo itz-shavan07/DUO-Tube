@@ -195,12 +195,13 @@ private class PageFetcher {
 
     /** [fetch] with request headers (an API that only answers its own web app). */
     suspend fun fetchWith(url: String, headers: Map<String, String>): String? {
-        val safeUrl = safeBridgeHttpUrl(url) ?: return null
+        val safeUrl = safeBridgeHttpUrl(url)?.takeUnless(::duoBlockedUrl) ?: return null
+        val safeHeaders = sanitizeBridgeHeaders(headers)
         val view = webView ?: return null
         val id = java.util.UUID.randomUUID().toString()
         val d = kotlinx.coroutines.CompletableDeferred<String?>()
         pending[id] = d
-        val js = "fetch(" + org.json.JSONObject.quote(safeUrl) + ",{credentials:'include',headers:" + org.json.JSONObject(headers) + "})" +
+        val js = "fetch(" + org.json.JSONObject.quote(safeUrl) + ",{credentials:'include',headers:" + org.json.JSONObject(safeHeaders) + "})" +
             ".then(function(r){return r.ok?r.text():null})" +
             ".then(function(t){QtFetch.fetchResult('" + id + "',t)}).catch(function(){QtFetch.fetchResult('" + id + "',null)});"
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { view.evaluateJavascript(js, null) }
@@ -466,31 +467,42 @@ fun BrowserScreen(
                             fun report(json: String) {
                                 if (json.length > 512_000) return
                                 val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
+                                fun finite(v: Double, fallback: Double = 0.0) = if (v.isFinite()) v else fallback
                                 val arr = o.optJSONArray("v") ?: org.json.JSONArray()
                                 val videos = (0 until minOf(arr.length(), 30)).mapNotNull { i ->
                                     val v = arr.optJSONObject(i) ?: return@mapNotNull null
                                     val srcs = v.optJSONArray("s")
                                     val sources = (0 until minOf(srcs?.length() ?: 0, 8))
-                                        .mapNotNull { srcs?.optString(it)?.let(::safeBridgeHttpUrl) }.distinct()
+                                        .mapNotNull { srcs?.optString(it)?.let(::safeBridgeHttpUrl)?.takeUnless(::duoBlockedUrl) }
+                                        .distinct()
+                                    if (sources.isEmpty()) return@mapNotNull null
                                     PageVideo(
                                         sources = sources,
                                         userStarted = v.optBoolean("u"),
-                                        playing = v.optBoolean("p"), currentTime = v.optDouble("t", 0.0), duration = v.optDouble("d", -1.0),
-                                        muted = v.optBoolean("m"), loop = v.optBoolean("l"), width = v.optDouble("w", 0.0),
-                                        viewportWidth = v.optDouble("vw", 0.0), poster = safeBridgeHttpUrl(v.optString("po")),
-                                        link = safeBridgeHttpUrl(v.optString("k")),
+                                        playing = v.optBoolean("p"),
+                                        currentTime = finite(v.optDouble("t", 0.0)).coerceAtLeast(0.0),
+                                        duration = finite(v.optDouble("d", -1.0), -1.0),
+                                        muted = v.optBoolean("m"),
+                                        loop = v.optBoolean("l"),
+                                        width = finite(v.optDouble("w", 0.0)).coerceAtLeast(0.0),
+                                        viewportWidth = finite(v.optDouble("vw", 0.0)).coerceAtLeast(0.0),
+                                        poster = safeBridgeHttpUrl(v.optString("po"))?.takeUnless(::duoBlockedUrl),
+                                        link = safeBridgeHttpUrl(v.optString("k"))?.takeUnless(::duoBlockedUrl),
                                     )
                                 }
                                 val title = o.optString("t").take(512).ifBlank { null }
-                                val image = safeBridgeHttpUrl(o.optString("i"))
-                                val frame = o.optString("f").take(128)
+                                val image = safeBridgeHttpUrl(o.optString("i"))?.takeUnless(::duoBlockedUrl)
+                                val frame = safeBridgeFrameId(o.optString("f"))
                                 val top = o.optBoolean("top", true)
                                 post { vm.onPageReport(frame, top, videos, if (top) title else null, if (top) image else null) }
                             }
                         }, "QtSniffer")
                         addJavascriptInterface(fetcher, "QtFetch")
                         fetcher.webView = this
-                        vm.openPage = { u -> post { loadUrl(u) } }
+                        vm.openPage = { u ->
+                            val safe = safeBridgeHttpUrl(u)?.takeUnless(::duoBlockedUrl)
+                            if (safe != null) post { loadUrl(safe) }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 val u = request.url.toString()

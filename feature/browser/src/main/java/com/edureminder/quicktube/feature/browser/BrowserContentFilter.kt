@@ -122,3 +122,20 @@ internal fun safeFallbackUrl(rawUri: String): String? {
     val fallback = safeBridgeHttpUrl(parsed.getStringExtra("browser_fallback_url")) ?: return null
     return fallback.takeUnless(::duoBlockedUrl)
 }
+
+/** Bounds and sanitizes frame identifiers reported from the WebView JS sniffer. */
+internal fun safeBridgeFrameId(raw: String?): String =
+    raw.orEmpty().replace(Regex("[^a-zA-Z0-9._:-]"), "").take(128)
+
+/** Strips CR/LF control characters and forbidden header names from JS bridge fetch headers. */
+internal fun sanitizeBridgeHeaders(headers: Map<String, String>): Map<String, String> {
+    val blocked = setOf("host", "cookie", "origin", "referer", "content-length", "transfer-encoding")
+    val headerName = Regex("^[a-zA-Z0-9-]+$")
+    return headers.entries.mapNotNull { (k, v) ->
+        val key = k.trim()
+        val value = v.trim()
+        if (key.lowercase() in blocked || !headerName.matches(key) || value.length > 2048 || '\r' in value || '\n' in value) {
+            null
+        } else key to value
+    }.toMap()
+}
