@@ -45,6 +45,7 @@ class HomeViewModel(
     private val forYou: ForYouFeed,
     private val history: PlaybackHistoryRepository,
     private val ytAccount: YouTubeAccountRepository? = null,
+    private val searchHistory: com.edureminder.quicktube.core.data.SearchHistoryRepository? = null,
 ) : ViewModel() {
     /** Settings → Trending on home (off by default). */
     val showTrending = settings.settings.map { it.showTrending }
@@ -53,6 +54,10 @@ class HomeViewModel(
     val youtubeAccount: StateFlow<YouTubeAccountState> =
         ytAccount?.state?.stateIn(viewModelScope, SharingStarted.Eagerly, YouTubeAccountState())
             ?: MutableStateFlow(YouTubeAccountState())
+
+    val recentSearches: StateFlow<List<String>> =
+        searchHistory?.recent?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            ?: MutableStateFlow(emptyList())
 
     /**
      * Links the plain download sheet can't handle by itself: playlists and channels (their page lists the videos) and

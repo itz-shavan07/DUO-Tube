@@ -49,6 +49,7 @@ import com.edureminder.quicktube.core.designsystem.accentPreview
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
 import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.designsystem.pressable
+import com.edureminder.quicktube.core.model.AnimationIntensity
 import com.edureminder.quicktube.core.model.AppSettings
 import com.edureminder.quicktube.core.model.CornerStyle
 import com.edureminder.quicktube.core.model.DockStyle
@@ -77,9 +78,18 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 LiveAppearancePreview(s)
 
                 GroupLabel("Theme mode")
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark").forEach { (m, label) ->
-                        ModeTile(label, m, s.themeMode == m, Modifier.weight(1f)) { vm.update { it.copy(themeMode = m) } }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ModeTile("Dark", ThemeMode.DARK, s.themeMode == ThemeMode.DARK && !s.amoled, Modifier.weight(1f)) {
+                        vm.update { it.copy(themeMode = ThemeMode.DARK, amoled = false) }
+                    }
+                    ModeTile("OLED", ThemeMode.DARK, s.themeMode == ThemeMode.DARK && s.amoled, Modifier.weight(1f), pureBlack = true) {
+                        vm.update { it.copy(themeMode = ThemeMode.DARK, amoled = true) }
+                    }
+                    ModeTile("Light", ThemeMode.LIGHT, s.themeMode == ThemeMode.LIGHT, Modifier.weight(1f)) {
+                        vm.update { it.copy(themeMode = ThemeMode.LIGHT) }
+                    }
+                    ModeTile("System", ThemeMode.SYSTEM, s.themeMode == ThemeMode.SYSTEM, Modifier.weight(1f)) {
+                        vm.update { it.copy(themeMode = ThemeMode.SYSTEM) }
                     }
                 }
 
@@ -146,6 +156,18 @@ fun AppearanceScreen(onBack: () -> Unit) {
                                         label = ic.label,
                                         selected = s.iconStyle == ic,
                                         onClick = { vm.update { it.copy(iconStyle = ic) } },
+                                    )
+                                }
+                            }
+                        }
+                        Text("Micro-animations & motion", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AnimationIntensity.entries.forEach { ai ->
+                                Box(Modifier.weight(1f)) {
+                                    StudioOptionChip(
+                                        label = if (ai == AnimationIntensity.REDUCED) "Reduced" else ai.label,
+                                        selected = s.animationIntensity == ai,
+                                        onClick = { vm.update { it.copy(animationIntensity = ai) } },
                                     )
                                 }
                             }
@@ -288,17 +310,24 @@ private fun StudioOptionChip(label: String, selected: Boolean, onClick: () -> Un
 }
 
 @Composable
-private fun ModeTile(label: String, mode: ThemeMode, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ModeTile(
+    label: String,
+    mode: ThemeMode,
+    selected: Boolean,
+    modifier: Modifier,
+    pureBlack: Boolean = false,
+    onClick: () -> Unit,
+) {
     val border by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "b")
     Column(modifier.pressable(scaleDown = 0.95f, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(0.78f).clip(RoundedCornerShape(20.dp))
                 .border(if (selected) 2.5.dp else 1.dp, border, RoundedCornerShape(20.dp)),
         ) {
-            val (bg, card) = when (mode) {
-                ThemeMode.LIGHT -> Color(0xFFF7F8FA) to Color(0xFFE5E9EE)
-                ThemeMode.DARK -> Color(0xFF0C0F14) to Color(0xFF1D232B)
-                ThemeMode.SYSTEM -> Color(0xFF0C0F14) to Color(0xFF1D232B)
+            val (bg, card) = when {
+                pureBlack -> Color.Black to Color(0xFF14161B)
+                mode == ThemeMode.LIGHT -> Color(0xFFF7F8FA) to Color(0xFFE5E9EE)
+                else -> Color(0xFF0C0F14) to Color(0xFF1D232B)
             }
             Box(Modifier.fillMaxSize().background(if (mode == ThemeMode.SYSTEM) Brush.linearGradient(0.5f to Color(0xFFF7F8FA), 0.5f to bg) else Brush.linearGradient(listOf(bg, bg))))
             Column(Modifier.padding(10.dp)) {

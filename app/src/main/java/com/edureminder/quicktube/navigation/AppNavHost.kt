@@ -244,6 +244,13 @@ fun AppNavHost(nav: NavHostController) {
                         openPlaylists = { music -> nav.navigate(LocalPlaylistsRoute(music)) },
                         openLocalPlaylist = { id -> nav.navigate(LocalPlaylistRoute(id)) },
                         openYouTubeAccount = { nav.navigate(YouTubeAccountRoute) },
+                        openSettings = {
+                            nav.navigate(SettingsRoute) {
+                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
                     ),
                     Modifier.statusBarsPadding(),
                 )
