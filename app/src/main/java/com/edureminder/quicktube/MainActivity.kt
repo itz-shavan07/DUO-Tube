@@ -99,6 +99,26 @@ class MainActivity : ComponentActivity() {
                 }
                 onDispose {}
             }
+            var appLockLocked by remember { mutableStateOf(true) }
+            var backgroundedAtMs by remember { mutableStateOf(0L) }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                backgroundedAtMs = System.currentTimeMillis()
+            }
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+                if (com.edureminder.quicktube.core.common.SecurityValidators.shouldLockOnResume(
+                        enabled = s.appLockEnabled,
+                        hasPin = !s.vaultPin.isNullOrBlank(),
+                        backgroundedAtMs = backgroundedAtMs,
+                        timeoutSec = s.appLockTimeoutSec,
+                        nowMs = System.currentTimeMillis(),
+                    )
+                ) {
+                    appLockLocked = true
+                }
+            }
+            LaunchedEffect(s.appLockEnabled, s.vaultPin) {
+                if (!s.appLockEnabled || s.vaultPin.isNullOrBlank()) appLockLocked = false
+            }
             AppTheme(s) {
                 LaunchUpdateChecker(BuildConfig.VERSION_NAME)
                 // Back on the first screen: leave like the home button would. Handled here (registered before the
@@ -108,6 +128,16 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     AppNavHost(nav)
                     if (showWelcome) WelcomeScreen()
+                    if (s.appLockEnabled && !s.vaultPin.isNullOrBlank() && appLockLocked && !showWelcome) {
+                        com.edureminder.quicktube.ui.AppLockOverlay(
+                            settings = s,
+                            settingsRepo = settings,
+                            onUnlock = {
+                                appLockLocked = false
+                                backgroundedAtMs = System.currentTimeMillis()
+                            },
+                        )
+                    }
                 }
             }
             LaunchedEffect(pendingIntent) {

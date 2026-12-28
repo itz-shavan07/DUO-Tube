@@ -76,4 +76,18 @@ object SecurityValidators {
         val safe = safeHttpUrl(raw) ?: return false
         return !safe.startsWith("-")
     }
+
+    /** Returns true when Whole-App Lock should engage on launch or after returning from background. */
+    fun shouldLockOnResume(
+        enabled: Boolean,
+        hasPin: Boolean,
+        backgroundedAtMs: Long,
+        timeoutSec: Int,
+        nowMs: Long,
+    ): Boolean {
+        if (!enabled || !hasPin) return false
+        if (backgroundedAtMs <= 0L) return true
+        val elapsedMs = (nowMs - backgroundedAtMs).coerceAtLeast(0L)
+        return elapsedMs >= timeoutSec.coerceAtLeast(0) * 1000L
+    }
 }

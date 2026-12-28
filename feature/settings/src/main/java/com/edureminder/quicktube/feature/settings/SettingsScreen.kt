@@ -50,6 +50,7 @@ class SettingsActions(
     val deletedHistory: () -> Unit,
     val statusSaver: () -> Unit,
     val vault: () -> Unit,
+    val mediaTrimmer: () -> Unit,
     val storageClean: () -> Unit,
     val largeFiles: () -> Unit,
     val region: () -> Unit,
@@ -107,6 +108,8 @@ fun SettingsScreen(actions: SettingsActions) {
                 NavRow(QtIcons.History, "Deleted downloads", "Download again anything no longer on this phone", tint = Blue, onClick = actions.deletedHistory)
                 RowDivider()
                 NavRow(QtIcons.Lock, "Vault", "Hide private files behind a PIN", tint = Pink, onClick = actions.vault)
+                RowDivider()
+                NavRow(QtIcons.ContentCut, "Media trimmer", "Cut video clips or make M4A ringtones", tint = Orange, onClick = actions.mediaTrimmer)
             }
         }
         item { GroupLabel("Privacy") }

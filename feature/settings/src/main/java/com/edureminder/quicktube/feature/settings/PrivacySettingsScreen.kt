@@ -88,7 +88,34 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
             }
             item { GroupLabel("App protection") }
             item {
+                val timeoutLabel = when (s.appLockTimeoutSec) {
+                    0 -> "Immediately"
+                    60 -> "After 1 min"
+                    300 -> "After 5 min"
+                    else -> "${s.appLockTimeoutSec}s"
+                }
                 QtCard {
+                    SwitchRow(
+                        title = "App Lock (PIN / biometrics)",
+                        summary = if (s.vaultPin.isNullOrBlank()) "Set a Vault PIN first to enable whole-app lock" else "Require PIN or biometrics to open DUO Tube",
+                        checked = s.appLockEnabled && !s.vaultPin.isNullOrBlank(),
+                        icon = QtIcons.Lock,
+                    ) { enable ->
+                        if (enable && s.vaultPin.isNullOrBlank()) {
+                            Toast.makeText(context, "Create a Vault PIN first", Toast.LENGTH_SHORT).show()
+                            onOpenVault()
+                        } else {
+                            vm.update { it.copy(appLockEnabled = enable) }
+                        }
+                    }
+                    if (s.appLockEnabled && !s.vaultPin.isNullOrBlank()) {
+                        RowDivider()
+                        NavRow(QtIcons.Schedule, "Auto-lock delay", timeoutLabel, tint = PrivacyAmber) {
+                            val next = when (s.appLockTimeoutSec) { 0 -> 60; 60 -> 300; else -> 0 }
+                            vm.update { it.copy(appLockTimeoutSec = next) }
+                        }
+                    }
+                    RowDivider()
                     SwitchRow(
                         title = "Block screenshots & recents",
                         summary = "Enable FLAG_SECURE across the whole app (always on inside Vault)",

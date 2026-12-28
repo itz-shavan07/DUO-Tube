@@ -69,3 +69,4 @@ const val GALLERY_AUDIOS = Long.MIN_VALUE + 3
 @Serializable data object LargeFilesRoute
 @Serializable data object AppManagerRoute
 @Serializable data object StorageCleanRoute
+@Serializable data object MediaTrimmerRoute

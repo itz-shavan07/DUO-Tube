@@ -331,6 +331,7 @@ fun AppNavHost(nav: NavHostController) {
                         deletedHistory = { nav.navigate(DeletedHistoryRoute) },
                         statusSaver = { nav.navigate(StatusSaverRoute) },
                         vault = { nav.navigate(VaultRoute) },
+                        mediaTrimmer = { nav.navigate(MediaTrimmerRoute) },
                         storageClean = { nav.navigate(StorageCleanRoute) },
                         largeFiles = { nav.navigate(LargeFilesRoute) },
                         region = { nav.navigate(LanguageRoute) },
@@ -353,6 +354,7 @@ fun AppNavHost(nav: NavHostController) {
             composable<RecycleBinRoute> { RecycleBinScreen(nav::popBackStack, onHistory = { nav.navigate(DeletedHistoryRoute) }) }
             composable<DeletedHistoryRoute> { DeletedHistoryScreen(nav::popBackStack) }
             composable<VaultRoute> { VaultScreen(nav::popBackStack, onOpenPlayer = { nav.navigate(PlayerRoute) { launchSingleTop = true } }) }
+            composable<MediaTrimmerRoute> { com.edureminder.quicktube.feature.tools.MediaTrimmerScreen(nav::popBackStack) }
             composable<StorageCleanRoute> { StorageCleanScreen(nav::popBackStack) }
             composable<LargeFilesRoute> { LargeFilesScreen(nav::popBackStack) }
             composable<SearchRoute> { e ->

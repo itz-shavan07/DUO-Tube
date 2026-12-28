@@ -85,6 +85,10 @@ data class AppSettings(
     val vaultLockoutUntilMs: Long = 0L,
     /** Saved music player equalizer preset, per-band levels (mB), and bass boost strength (0..1000). */
     val equalizerSettings: EqualizerSettings = EqualizerSettings(),
+    /** Lock the entire app with the Vault PIN / biometrics on launch and after background timeout. */
+    val appLockEnabled: Boolean = false,
+    /** Seconds spent in background before App Lock re-engages (0 = immediately). */
+    val appLockTimeoutSec: Int = 0,
 )
 
 /** Saved equalizer state: [presetIndex] is -1 when custom bands are adjusted. */
