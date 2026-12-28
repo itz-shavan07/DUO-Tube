@@ -69,7 +69,6 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val vaultBiometric = booleanPreferencesKey("vault_biometric")
         val vaultFailedAttempts = intPreferencesKey("vault_failed_attempts")
         val vaultLockoutUntil = androidx.datastore.preferences.core.longPreferencesKey("vault_lockout_until")
-        val equalizerSettings = stringPreferencesKey("equalizer_settings")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -133,7 +132,6 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.vaultBiometric] = s.vaultBiometricEnabled
             p[K.vaultFailedAttempts] = s.vaultFailedAttempts
             p[K.vaultLockoutUntil] = s.vaultLockoutUntilMs
-            p[K.equalizerSettings] = s.equalizerSettings.encode()
         }
     }
 
@@ -184,7 +182,6 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         vaultBiometricEnabled = p[K.vaultBiometric] ?: false,
         vaultFailedAttempts = p[K.vaultFailedAttempts] ?: 0,
         vaultLockoutUntilMs = p[K.vaultLockoutUntil] ?: 0L,
-        equalizerSettings = com.edureminder.quicktube.core.model.EqualizerSettings.decode(p[K.equalizerSettings]),
     )
 }
 

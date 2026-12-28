@@ -83,38 +83,7 @@ data class AppSettings(
     val vaultFailedAttempts: Int = 0,
     /** Epoch ms until which Vault PIN entry is temporarily locked after repeated failures. */
     val vaultLockoutUntilMs: Long = 0L,
-    /** Saved music player equalizer preset, per-band levels (mB), and bass boost strength (0..1000). */
-    val equalizerSettings: EqualizerSettings = EqualizerSettings(),
 )
-
-/** Saved equalizer state: [presetIndex] is -1 when custom bands are adjusted. */
-data class EqualizerSettings(
-    val enabled: Boolean = false,
-    val presetIndex: Int = -1,
-    val bandLevels: List<Int> = emptyList(),
-    val bassStrength: Int = 0,
-) {
-    /** "enabled|presetIndex|band0,band1,...|bassStrength" */
-    fun encode(): String = listOf(
-        enabled.toString(),
-        presetIndex.toString(),
-        bandLevels.joinToString(","),
-        bassStrength.coerceIn(0, 1000).toString(),
-    ).joinToString("|")
-
-    companion object {
-        fun decode(raw: String?): EqualizerSettings {
-            val parts = raw?.split('|') ?: return EqualizerSettings()
-            return EqualizerSettings(
-                enabled = parts.getOrNull(0)?.toBooleanStrictOrNull() ?: false,
-                presetIndex = parts.getOrNull(1)?.toIntOrNull() ?: -1,
-                bandLevels = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
-                    ?.split(',')?.mapNotNull { it.toIntOrNull() }.orEmpty(),
-                bassStrength = (parts.getOrNull(3)?.toIntOrNull() ?: 0).coerceIn(0, 1000),
-            )
-        }
-    }
-}
 
 /** Caption look: [size] scales the base text size; [position] 0 = top of the video … 1 = bottom. Colors are ARGB. */
 data class CaptionStyle(

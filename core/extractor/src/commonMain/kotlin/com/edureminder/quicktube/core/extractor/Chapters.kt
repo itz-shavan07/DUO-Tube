@@ -67,7 +67,7 @@ object SponsorBlock {
 class SponsorBlockClient(private val client: okhttp3.OkHttpClient) {
     suspend fun segments(videoId: String): List<SkipSegment> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {
-            val req = okhttp3.Request.Builder().url(SponsorBlock.url(videoId)).header("User-Agent", "DUO-Tube").build()
+            val req = okhttp3.Request.Builder().url(SponsorBlock.url(videoId)).header("User-Agent", "QuickTube").build()
             client.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute()
                 .use { r -> if (r.isSuccessful) SponsorBlock.parse(r.body.string(), videoId) else emptyList() }
         }.getOrDefault(emptyList())
