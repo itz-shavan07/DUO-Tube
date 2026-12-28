@@ -75,7 +75,13 @@ fun LaunchUpdateChecker(installedVersion: String) {
                         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                         Text("Downloading $progress%", modifier = Modifier.padding(top = 6.dp))
                     }
-                    apk?.let { Text("APK downloaded. Tap Install to continue.", modifier = Modifier.padding(top = 8.dp)) }
+                    apk?.let {
+                        Text(
+                            if (available.sha256Url != null) "APK verified (SHA-256 + signature). Tap Install to continue."
+                            else "APK signature verified. Tap Install to continue.",
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
                 }
             },
@@ -96,7 +102,11 @@ fun LaunchUpdateChecker(installedVersion: String) {
                         error = null
                         scope.launch {
                             try {
-                                apk = downloadUpdateApk(context, available.apkUrl) { progress = it }
+                                val expectedSha = available.sha256Url?.let { shaUrl ->
+                                    fetchExpectedSha256(shaUrl)
+                                        ?: throw SecurityException("Could not verify release checksum file")
+                                }
+                                apk = downloadUpdateApk(context, available.apkUrl, expectedSha256 = expectedSha) { progress = it }
                             } catch (e: Exception) {
                                 error = "Download failed: ${e.message ?: "Please retry"}"
                             } finally {

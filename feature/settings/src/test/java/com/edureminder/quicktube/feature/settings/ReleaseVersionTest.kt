@@ -16,4 +16,13 @@ class ReleaseVersionTest {
         assertNull(compareVersions("unknown", "v1.2.3"))
         assertNull(compareVersions("1.2.3", "release-latest"))
     }
+
+    @Test fun parsesSha256SumFilesAndRejectsInvalidText() {
+        val hash = "a".repeat(64)
+        assertEquals(hash, parseSha256Asset("$hash  DUO-v1.0.0.apk\n"))
+        assertEquals(hash, parseSha256Asset("  ${hash.uppercase()} *DUO-v1.0.0.apk"))
+        assertNull(parseSha256Asset("not-a-hash  DUO.apk"))
+        assertNull(parseSha256Asset(""))
+        assertNull(parseSha256Asset(null))
+    }
 }

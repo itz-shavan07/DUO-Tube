@@ -58,6 +58,9 @@ fun DownloadingScreen(onBack: () -> Unit) {
     val speeds by vm.speeds.collectAsStateWithLifecycle()
     var cancel by remember { mutableStateOf<Long?>(null) }
     val anyRunning = active.any { it.status.isActive }
+    val failedCount = active.count { it.status == DownloadStatus.FAILED }
+    val runningCount = active.count { it.status.isActive }
+    val totalSpeed = speeds.entries.sumOf { (id, s) -> if (active.any { it.id == id && it.status.isActive }) s else 0L }
     Scaffold(topBar = {
         QtTopBar("Downloading (${active.size})", onBack) {
             if (active.isNotEmpty()) TextButton(onClick = { if (anyRunning) vm.pauseAll() else vm.resumeAll() }) {
@@ -71,6 +74,26 @@ fun DownloadingScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item(key = "summary") {
+                val cs = MaterialTheme.colorScheme
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainerLow)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    val parts = buildList {
+                        if (runningCount > 0) add("$runningCount active")
+                        if (totalSpeed > 0) add("${com.edureminder.quicktube.core.common.Format.bytes(totalSpeed)}/s")
+                        if (failedCount > 0) add("$failedCount failed")
+                        if (isEmpty()) add("${active.size} paused/queued")
+                    }
+                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                    if (failedCount > 0) {
+                        TextButton(onClick = vm::retryFailed) { Text("Retry failed") }
+                    }
+                }
+            }
             items(active, key = { it.id }) { t ->
                 DownloadCard(
                     t, speeds[t.id] ?: 0, Modifier.animateItem(),

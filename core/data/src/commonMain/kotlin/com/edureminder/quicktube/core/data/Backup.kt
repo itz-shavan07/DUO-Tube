@@ -59,7 +59,7 @@ data class BackupFile(
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; prettyPrint = false }
         fun encode(b: BackupFile) = json.encodeToString(serializer(), b)
         fun decode(text: String): BackupFile = json.decodeFromString(serializer(), text).also {
-            require(it.app == "QuickTube") { "This isn't a QuickTube backup" }
+            require(it.app == "DUO" || it.app == "QuickTube") { "This isn't a DUO Tube backup" }
         }
 
         /** The settings a backup carries (look and playback and download choices; never the folder or the PIN). */
