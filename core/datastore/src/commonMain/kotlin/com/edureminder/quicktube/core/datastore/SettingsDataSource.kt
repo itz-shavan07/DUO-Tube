@@ -73,6 +73,17 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         val appLockEnabled = booleanPreferencesKey("app_lock_enabled")
         val appLockTimeoutSec = intPreferencesKey("app_lock_timeout_sec")
         val browserSearchEngine = stringPreferencesKey("browser_search_engine")
+        val glassStyle = stringPreferencesKey("glass_style")
+        val cornerStyle = stringPreferencesKey("corner_style")
+        val dockStyle = stringPreferencesKey("dock_style")
+        val iconStyle = stringPreferencesKey("icon_style")
+        val ambientGlow = booleanPreferencesKey("ambient_glow")
+        val ytConnected = booleanPreferencesKey("yt_account_connected")
+        val ytName = stringPreferencesKey("yt_account_name")
+        val ytHandle = stringPreferencesKey("yt_account_handle")
+        val ytAvatar = stringPreferencesKey("yt_account_avatar")
+        val ytFeedEnabled = booleanPreferencesKey("yt_account_feed_enabled")
+        val vaultEncryptFiles = booleanPreferencesKey("vault_encrypt_files")
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
@@ -140,6 +151,17 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
             p[K.appLockEnabled] = s.appLockEnabled
             p[K.appLockTimeoutSec] = s.appLockTimeoutSec.coerceIn(0, 3600)
             p[K.browserSearchEngine] = s.browserSearchEngine.name
+            p[K.glassStyle] = s.glassStyle.name
+            p[K.cornerStyle] = s.cornerStyle.name
+            p[K.dockStyle] = s.dockStyle.name
+            p[K.iconStyle] = s.iconStyle.name
+            p[K.ambientGlow] = s.ambientGlow
+            p[K.ytConnected] = s.youtubeAccountConnected
+            p[K.ytName] = s.youtubeAccountName
+            p[K.ytHandle] = s.youtubeAccountHandle
+            p[K.ytAvatar] = s.youtubeAccountAvatar
+            p[K.ytFeedEnabled] = s.youtubeAccountFeedEnabled
+            p[K.vaultEncryptFiles] = s.vaultEncryptFiles
         }
     }
 
@@ -196,6 +218,25 @@ class SettingsDataSource(private val dataStore: DataStore<Preferences>, val defa
         browserSearchEngine = p[K.browserSearchEngine]?.let {
             runCatching { com.edureminder.quicktube.core.model.SearchEngine.valueOf(it) }.getOrNull()
         } ?: com.edureminder.quicktube.core.model.SearchEngine.DUCKDUCKGO,
+        glassStyle = p[K.glassStyle]?.let {
+            runCatching { com.edureminder.quicktube.core.model.GlassStyle.valueOf(it) }.getOrNull()
+        } ?: com.edureminder.quicktube.core.model.GlassStyle.LIQUID,
+        cornerStyle = p[K.cornerStyle]?.let {
+            runCatching { com.edureminder.quicktube.core.model.CornerStyle.valueOf(it) }.getOrNull()
+        } ?: com.edureminder.quicktube.core.model.CornerStyle.ROUNDED,
+        dockStyle = p[K.dockStyle]?.let {
+            runCatching { com.edureminder.quicktube.core.model.DockStyle.valueOf(it) }.getOrNull()
+        } ?: com.edureminder.quicktube.core.model.DockStyle.FLOATING_PILL,
+        iconStyle = p[K.iconStyle]?.let {
+            runCatching { com.edureminder.quicktube.core.model.IconStylePreference.valueOf(it) }.getOrNull()
+        } ?: com.edureminder.quicktube.core.model.IconStylePreference.GLASS_WELL,
+        ambientGlow = p[K.ambientGlow] ?: true,
+        youtubeAccountConnected = p[K.ytConnected] ?: false,
+        youtubeAccountName = p[K.ytName] ?: "",
+        youtubeAccountHandle = p[K.ytHandle] ?: "",
+        youtubeAccountAvatar = p[K.ytAvatar] ?: "",
+        youtubeAccountFeedEnabled = p[K.ytFeedEnabled] ?: true,
+        vaultEncryptFiles = p[K.vaultEncryptFiles] ?: false,
     )
 }
 

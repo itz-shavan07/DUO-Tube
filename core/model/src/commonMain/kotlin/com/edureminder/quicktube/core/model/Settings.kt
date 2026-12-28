@@ -4,7 +4,40 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** Accent palettes the user can pick in Settings → Appearance. */
 enum class ThemeAccent(val label: String) {
-    MINT("Mint"), OCEAN("Ocean"), VIOLET("Violet"), SUNSET("Sunset"), ROSE("Rose"), LIME("Lime"), GOLD("Gold")
+    MINT("Mint"),
+    OCEAN("Ocean"),
+    VIOLET("Violet"),
+    SUNSET("Sunset"),
+    ROSE("Rose"),
+    LIME("Lime"),
+    GOLD("Gold"),
+    MIDNIGHT("Midnight"),
+    CRIMSON("Crimson"),
+    AURORA("Aurora"),
+    SAKURA("Sakura"),
+    TITANIUM("Titanium"),
+}
+
+enum class GlassStyle(val label: String) {
+    LIQUID("Liquid Glass"),
+    CRYSTAL("Crystal"),
+    PURE("Pure"),
+}
+
+enum class CornerStyle(val label: String) {
+    ROUNDED("Rounded"),
+    BALANCED("Balanced"),
+    COMPACT("Compact"),
+}
+
+enum class DockStyle(val label: String) {
+    FLOATING_PILL("Floating Pill"),
+    SLIM_DOCK("Slim Dock"),
+}
+
+enum class IconStylePreference(val label: String) {
+    GLASS_WELL("Glass Well"),
+    MINIMAL("Minimal"),
 }
 
 /** What the player does when a video ends (Settings → Player, and the player's own mode menu). */
@@ -91,6 +124,28 @@ data class AppSettings(
     val appLockTimeoutSec: Int = 0,
     /** Search engine used when typing queries in the built-in browser address bar. */
     val browserSearchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
+    /** Liquid Glass environment rendering mode. */
+    val glassStyle: GlassStyle = GlassStyle.LIQUID,
+    /** Global card/pill corner radius preset. */
+    val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
+    /** Floating bottom navigation dock geometry. */
+    val dockStyle: DockStyle = DockStyle.FLOATING_PILL,
+    /** Default presentation for QtIconButton actions. */
+    val iconStyle: IconStylePreference = IconStylePreference.GLASS_WELL,
+    /** Living ambient color-mesh glow behind frosted Liquid Glass surfaces. */
+    val ambientGlow: Boolean = true,
+    /** Whether a signed-in Google/YouTube WebView session is active on-device. */
+    val youtubeAccountConnected: Boolean = false,
+    /** Signed-in YouTube channel display name cached from InnerTube account_menu. */
+    val youtubeAccountName: String = "",
+    /** Signed-in YouTube @handle cached from InnerTube account_menu. */
+    val youtubeAccountHandle: String = "",
+    /** Signed-in YouTube channel avatar URL. */
+    val youtubeAccountAvatar: String = "",
+    /** Prefer personalized YouTube Account Feed (FEwhat_to_watch) when connected. */
+    val youtubeAccountFeedEnabled: Boolean = true,
+    /** Encrypt newly vaulted files at rest using hardware-backed VaultCrypto AES-256-GCM. */
+    val vaultEncryptFiles: Boolean = false,
 )
 
 /** Search engine choices for the built-in browser address bar. */

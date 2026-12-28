@@ -21,6 +21,11 @@ fun AppTheme(settings: AppSettings, content: @Composable () -> Unit) {
         accent = settings.accent,
         amoled = settings.amoled,
         dynamicColor = settings.dynamicColor,
+        glassStyle = settings.glassStyle,
+        cornerStyle = settings.cornerStyle,
+        dockStyle = settings.dockStyle,
+        iconStyle = settings.iconStyle,
+        ambientGlow = settings.ambientGlow,
         content = content,
     )
 }

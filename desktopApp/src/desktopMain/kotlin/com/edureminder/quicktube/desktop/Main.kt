@@ -91,7 +91,7 @@ fun main() {
                 exitApplication()
             },
             state = state,
-            title = "QuickTube",
+            title = "DUO Tube",
             icon = painterResource("quicktube.png"),
             onPreviewKeyEvent = { e ->
                 when {

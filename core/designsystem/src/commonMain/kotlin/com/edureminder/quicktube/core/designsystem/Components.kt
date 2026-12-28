@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -31,8 +32,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.model.IconStylePreference
 
-/** Round icon button with press motion; 48dp touch target, 22dp glyph. */
+/** Visual style preset for [QtIconButton] across toolbars, headers, players, and dense lists. */
+enum class QtIconStyle { AUTO, GLASS, TINTED, FILLED, PLAIN }
+
+/** Unified circular icon button with Liquid Glass well, specular rim, and spring press motion. */
 @Composable
 fun QtIconButton(
     icon: ImageVector,
@@ -44,20 +49,60 @@ fun QtIconButton(
     size: Dp = 44.dp,
     iconSize: Dp = 22.dp,
     enabled: Boolean = true,
+    style: QtIconStyle = QtIconStyle.AUTO,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val ex = LocalQtExtras.current
+    val resolved = when (style) {
+        QtIconStyle.AUTO -> when {
+            container != Color.Transparent -> QtIconStyle.PLAIN
+            ex.isGlass && ex.iconStyle == IconStylePreference.GLASS_WELL && size >= 38.dp -> QtIconStyle.GLASS
+            else -> QtIconStyle.PLAIN
+        }
+        else -> style
+    }
+    val surfaceModifier = when {
+        resolved == QtIconStyle.FILLED -> Modifier
+            .clip(CircleShape)
+            .background(ex.brand, CircleShape)
+            .border(0.9.dp, Color.White.copy(alpha = if (ex.isDark) 0.28f else 0.55f), CircleShape)
+        resolved == QtIconStyle.TINTED -> Modifier.liquidGlass(
+            shape = CircleShape,
+            intensity = QtGlassIntensity.ELEVATED,
+            tint = if (tint == cs.onSurface) ex.brandStart else tint,
+            borderWidth = 0.9.dp,
+        )
+        resolved == QtIconStyle.GLASS -> Modifier.liquidGlass(
+            shape = CircleShape,
+            intensity = QtGlassIntensity.REGULAR,
+            borderWidth = 0.85.dp,
+        )
+        container != Color.Transparent -> Modifier
+            .clip(CircleShape)
+            .background(container, CircleShape)
+            .then(
+                if (ex.isGlass) Modifier.border(0.75.dp, Color.White.copy(alpha = if (ex.isDark) 0.16f else 0.45f), CircleShape)
+                else Modifier,
+            )
+        else -> Modifier.clip(CircleShape)
+    }
+    val resolvedTint = when {
+        !enabled -> tint.copy(alpha = 0.38f)
+        resolved == QtIconStyle.FILLED -> cs.onPrimary
+        else -> tint
+    }
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
-            .background(container)
+            .then(surfaceModifier)
             .pressable(enabled = enabled, scaleDown = 0.88f, bounded = true, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, tint = if (enabled) tint else tint.copy(alpha = 0.38f), modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription, tint = resolvedTint, modifier = Modifier.size(iconSize))
     }
 }
 
-/** Screen header used across secondary screens: back, title, actions. */
+/** Screen header used across secondary screens: frosted acrylic backdrop, back, title, actions. */
 @Composable
 fun QtTopBar(
     title: String,
@@ -65,27 +110,56 @@ fun QtTopBar(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+    val cs = MaterialTheme.colorScheme
+    val ex = LocalQtExtras.current
+    val bgModifier = if (ex.isGlass) {
+        Modifier.background(
+            Brush.verticalGradient(
+                listOf(
+                    cs.surfaceContainerLow.copy(alpha = if (ex.isDark) 0.86f else 0.92f),
+                    cs.surfaceContainerLow.copy(alpha = if (ex.isDark) 0.72f else 0.82f),
+                ),
+            ),
+        )
+    } else {
+        Modifier.background(cs.background)
+    }
+    Column(Modifier.fillMaxWidth().then(bgModifier)) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding()
-                .heightIn(min = 62.dp).padding(start = if (onBack != null) 6.dp else 20.dp, end = 8.dp),
+                .heightIn(min = 64.dp).padding(start = if (onBack != null) 12.dp else 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
-                QtIconButton(QtIcons.ArrowBack, "Back", onBack)
-                Spacer(Modifier.width(6.dp))
+                QtIconButton(QtIcons.ArrowBack, "Back", onBack, size = 40.dp, iconSize = 20.dp)
+                Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)))
+        Box(
+            Modifier.fillMaxWidth().height(1.dp).background(
+                if (ex.isGlass) {
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = if (ex.isDark) 0.16f else 0.60f),
+                            ex.brandStart.copy(alpha = 0.22f),
+                            Color.Transparent,
+                        ),
+                    )
+                } else {
+                    Brush.horizontalGradient(listOf(cs.outlineVariant.copy(alpha = 0.4f), cs.outlineVariant.copy(alpha = 0.4f)))
+                },
+            ),
+        )
     }
 }
 
-/** Primary call to action: gradient pill with press motion. */
+/** Primary call to action: luminous liquid gradient pill with press motion. */
 @Composable
 fun PillButton(
     text: String,
@@ -106,14 +180,14 @@ fun PillButton(
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .clip(shape)
             .then(
                 when {
-                    !enabled -> Modifier.background(cs.surfaceContainerHigh)
-                    secondary -> Modifier.background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), shape)
-                    else -> Modifier.background(ex.brand)
-                        .border(1.dp, Color.White.copy(alpha = if (ex.isDark) 0.18f else 0.25f), shape)
+                    !enabled -> Modifier.clip(shape).background(cs.surfaceContainerHigh)
+                    secondary -> Modifier.liquidGlass(shape = shape, intensity = QtGlassIntensity.ELEVATED)
+                    else -> Modifier
+                        .clip(shape)
+                        .background(ex.brand, shape)
+                        .border(1.dp, Color.White.copy(alpha = if (ex.isDark) 0.28f else 0.45f), shape)
                 },
             )
             .pressable(enabled = enabled, scaleDown = 0.95f, haptic = true, onClick = onClick)
@@ -144,28 +218,31 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier, trailing: @Compos
 fun Badge(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
     val shape = RoundedCornerShape(50)
     Box(
-        modifier.clip(shape)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.28f), shape)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+        modifier.liquidGlass(shape = shape, intensity = QtGlassIntensity.REGULAR, tint = color, borderWidth = 0.85.dp)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         Text(text, style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 
-/** Rounded square with a subtle gradient fill, rim ring, and coloured glyph (settings rows, menus). */
+/** Rounded square with a luminous frosted gradient fill, rim ring, and coloured glyph. */
 @Composable
 fun IconTile(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 40.dp) {
+    val ex = LocalQtExtras.current
     val shape = RoundedCornerShape(size * 0.31f)
     Box(
         modifier.size(size)
             .clip(shape)
             .background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.10f)),
+                Brush.linearGradient(
+                    listOf(tint.copy(alpha = if (ex.isDark) 0.28f else 0.22f), tint.copy(alpha = 0.10f)),
                 ),
             )
-            .border(0.75.dp, tint.copy(alpha = 0.24f), shape),
+            .border(
+                0.85.dp,
+                Brush.linearGradient(listOf(Color.White.copy(alpha = if (ex.isDark) 0.30f else 0.70f), tint.copy(alpha = 0.24f))),
+                shape,
+            ),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.54f)) }
 }
@@ -175,25 +252,17 @@ fun IconTile(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = Mat
 fun IconCircle(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary) =
     IconTile(icon, modifier, tint)
 
-/** Grouped container for lists of rows (settings-style cards). */
+/** Grouped Liquid Glass container for lists of rows (settings-style cards). */
 @Composable
 fun QtCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val ex = LocalQtExtras.current
-    val shape = RoundedCornerShape(24.dp)
-    val borderBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(
-            if (ex.isDark) Color.White.copy(alpha = 0.09f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (ex.isDark) 0.35f else 0.55f),
-        ),
-    )
+    val shape = RoundedCornerShape(ex.cardRadius)
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, borderBrush, shape),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp).liquidGlass(shape = shape, intensity = QtGlassIntensity.REGULAR),
     ) { content() }
 }
 
-/** Selectable pill used for filters (library, search results). */
+/** Selectable pill used for filters (library, search results, YouTube topics). */
 @Composable
 fun QtChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val cs = MaterialTheme.colorScheme
@@ -202,10 +271,12 @@ fun QtChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
     Row(
         modifier
             .height(36.dp)
-            .clip(shape)
             .then(
-                if (selected) Modifier.background(ex.brand)
-                else Modifier.background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.55f), shape),
+                if (selected) Modifier
+                    .clip(shape)
+                    .background(ex.brand, shape)
+                    .border(0.9.dp, Color.White.copy(alpha = if (ex.isDark) 0.32f else 0.50f), shape)
+                else Modifier.liquidGlass(shape = shape, intensity = QtGlassIntensity.REGULAR, borderWidth = 0.85.dp),
             )
             .pressable(scaleDown = 0.94f, onClick = onClick)
             .padding(horizontal = 14.dp),

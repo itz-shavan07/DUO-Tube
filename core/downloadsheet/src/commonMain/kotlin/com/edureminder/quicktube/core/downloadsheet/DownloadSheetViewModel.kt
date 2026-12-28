@@ -177,7 +177,7 @@ class DownloadSheetViewModel(
             }
             is SheetTarget.Page -> if (target.browserFirst) {
                 // Nothing to look up here: the sheet's host opens the page in its browser at once (see DownloadSheetHost).
-                _ui.value = SheetUi(loading = false, pageUrl = target.url, error = "Couldn't read this post. Open it in the QuickTube browser.")
+                _ui.value = SheetUi(loading = false, pageUrl = target.url, error = "Couldn't read this post. Open it in the DUO Tube browser.")
             } else {
                 _ui.value = SheetUi(loading = true, title = target.preview?.title.orEmpty(), thumbnail = target.preview?.thumbnail, pageUrl = target.url)
                 job = viewModelScope.launch {

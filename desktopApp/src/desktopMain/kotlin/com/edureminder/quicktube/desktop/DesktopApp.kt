@@ -140,7 +140,16 @@ fun DesktopApp(shell: ShellState) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    QuickTubeTheme(darkTheme = dark, accent = settings.accent, amoled = settings.amoled) {
+    QuickTubeTheme(
+        darkTheme = dark,
+        accent = settings.accent,
+        amoled = settings.amoled,
+        glassStyle = settings.glassStyle,
+        cornerStyle = settings.cornerStyle,
+        dockStyle = settings.dockStyle,
+        iconStyle = settings.iconStyle,
+        ambientGlow = settings.ambientGlow,
+    ) {
         val nav = rememberNavController()
         shell.nav = nav
         val sheet = koinInject<DownloadSheetController>()

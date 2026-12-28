@@ -97,7 +97,7 @@ fun GalleryPermissionPrompt(onAllow: () -> Unit, modifier: Modifier = Modifier) 
         Text("See your photos and videos", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(
-            "QuickTube shows them here, grouped by month and folder. They stay on your phone.",
+            "DUO Tube shows them here, grouped by month and folder. They stay on your phone.",
             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))

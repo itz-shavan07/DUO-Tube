@@ -861,7 +861,7 @@ private fun PlaybackErrorCard(
         Text(
             when {
                 failed != null -> failed.message
-                decoder != null -> "Its video format isn't supported by this phone. Download QuickTube's video decoder " +
+                decoder != null -> "Its video format isn't supported by this phone. Download DUO Tube's video decoder " +
                     "(%.1f MB) once to play it and other videos like it.".format(java.util.Locale.US, decoder.sizeBytes / 1_048_576f)
                 soundOnly -> "Its video uses a codec this phone has no decoder for, so only the sound plays. Another player app may still show it."
                 unsupported -> "Its video or audio uses a codec this phone has no decoder for. Another player app may still open it."

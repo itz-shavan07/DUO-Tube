@@ -57,6 +57,12 @@ interface LibraryRepository {
     suspend fun clearDeletedHistory()
 }
 
+interface VaultFileCipher {
+    fun isEncryptedFile(file: java.io.File): Boolean
+    fun encryptInto(source: java.io.File, destination: java.io.File): Boolean
+    fun decryptInto(source: java.io.File, destination: java.io.File): Boolean
+}
+
 interface SettingsRepository {
     val settings: Flow<AppSettings>
     suspend fun current(): AppSettings

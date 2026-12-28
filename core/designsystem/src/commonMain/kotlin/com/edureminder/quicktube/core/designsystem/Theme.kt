@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import org.jetbrains.compose.resources.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edureminder.quicktube.core.designsystem.res.Res
@@ -32,6 +33,10 @@ import com.edureminder.quicktube.core.designsystem.res.jakarta_500
 import com.edureminder.quicktube.core.designsystem.res.jakarta_600
 import com.edureminder.quicktube.core.designsystem.res.jakarta_700
 import com.edureminder.quicktube.core.designsystem.res.jakarta_800
+import com.edureminder.quicktube.core.model.CornerStyle
+import com.edureminder.quicktube.core.model.DockStyle
+import com.edureminder.quicktube.core.model.GlassStyle
+import com.edureminder.quicktube.core.model.IconStylePreference
 import com.edureminder.quicktube.core.model.ThemeAccent
 
 /** Accent colours: (dark-theme primary, light-theme primary, gradient partner). */
@@ -45,6 +50,11 @@ private val accents = mapOf(
     ThemeAccent.ROSE to AccentSpec(Color(0xFFFF7AA8), Color(0xFFD02A68), Color(0xFFB98CFF)),
     ThemeAccent.LIME to AccentSpec(Color(0xFFB3EE4A), Color(0xFF4F8A00), Color(0xFF2FD3A7)),
     ThemeAccent.GOLD to AccentSpec(Color(0xFFFFCB52), Color(0xFFB07A00), Color(0xFFFF8A3D)),
+    ThemeAccent.MIDNIGHT to AccentSpec(Color(0xFF47C5FF), Color(0xFF0B6BD6), Color(0xFF7B61FF)),
+    ThemeAccent.CRIMSON to AccentSpec(Color(0xFFFF5263), Color(0xFFD91F38), Color(0xFFFF8F6B)),
+    ThemeAccent.AURORA to AccentSpec(Color(0xFF34E89E), Color(0xFF0F9D76), Color(0xFF6366F1)),
+    ThemeAccent.SAKURA to AccentSpec(Color(0xFFFF98C6), Color(0xFFD84182), Color(0xFFFFB284)),
+    ThemeAccent.TITANIUM to AccentSpec(Color(0xFFD6E0EE), Color(0xFF425266), Color(0xFF8AA4C8)),
 )
 
 fun accentPreview(accent: ThemeAccent): Pair<Color, Color> = accents.getValue(accent).let { it.dark to it.partner }
@@ -149,18 +159,67 @@ private fun typographyOf(family: FontFamily) = Typography().let { t ->
     )
 }
 
-private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
-)
+private fun shapesOf(corner: CornerStyle): Shapes = when (corner) {
+    CornerStyle.ROUNDED -> Shapes(
+        extraSmall = RoundedCornerShape(10.dp),
+        small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(26.dp),
+        extraLarge = RoundedCornerShape(32.dp),
+    )
+    CornerStyle.BALANCED -> Shapes(
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(20.dp),
+        extraLarge = RoundedCornerShape(26.dp),
+    )
+    CornerStyle.COMPACT -> Shapes(
+        extraSmall = RoundedCornerShape(6.dp),
+        small = RoundedCornerShape(8.dp),
+        medium = RoundedCornerShape(12.dp),
+        large = RoundedCornerShape(14.dp),
+        extraLarge = RoundedCornerShape(18.dp),
+    )
+}
 
 @Immutable
-data class QtExtras(val isDark: Boolean, val brand: Brush, val brandStart: Color, val brandEnd: Color)
+data class QtExtras(
+    val isDark: Boolean,
+    val amoled: Boolean,
+    val brand: Brush,
+    val brandStart: Color,
+    val brandEnd: Color,
+    val glassStyle: GlassStyle = GlassStyle.LIQUID,
+    val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
+    val dockStyle: DockStyle = DockStyle.FLOATING_PILL,
+    val iconStyle: IconStylePreference = IconStylePreference.GLASS_WELL,
+    val ambientGlow: Boolean = true,
+) {
+    val cardRadius: Dp
+        get() = when (cornerStyle) {
+            CornerStyle.ROUNDED -> 26.dp
+            CornerStyle.BALANCED -> 20.dp
+            CornerStyle.COMPACT -> 14.dp
+        }
+    val innerRadius: Dp
+        get() = when (cornerStyle) {
+            CornerStyle.ROUNDED -> 18.dp
+            CornerStyle.BALANCED -> 14.dp
+            CornerStyle.COMPACT -> 10.dp
+        }
+    val isGlass: Boolean get() = glassStyle != GlassStyle.PURE
+}
 
-val LocalQtExtras = staticCompositionLocalOf { QtExtras(true, Brush.linearGradient(listOf(Color.Cyan, Color.Blue)), Color.Cyan, Color.Blue) }
+val LocalQtExtras = staticCompositionLocalOf {
+    QtExtras(
+        isDark = true,
+        amoled = false,
+        brand = Brush.linearGradient(listOf(Color.Cyan, Color.Blue)),
+        brandStart = Color.Cyan,
+        brandEnd = Color.Blue,
+    )
+}
 
 val BrandTitle: TextStyle
     @Composable get() = TextStyle(fontFamily = Jakarta, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.6).sp)
@@ -171,6 +230,11 @@ fun QuickTubeTheme(
     accent: ThemeAccent = ThemeAccent.MINT,
     amoled: Boolean = false,
     dynamicColor: Boolean = false,
+    glassStyle: GlassStyle = GlassStyle.LIQUID,
+    cornerStyle: CornerStyle = CornerStyle.ROUNDED,
+    dockStyle: DockStyle = DockStyle.FLOATING_PILL,
+    iconStyle: IconStylePreference = IconStylePreference.GLASS_WELL,
+    ambientGlow: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val spec = accents.getValue(accent)
@@ -184,16 +248,28 @@ fun QuickTubeTheme(
     val end = if (wallpaper != null) scheme.tertiary else spec.partner
     val family = Jakarta
     val typography = remember(family) { typographyOf(family) }
+    val appShapes = remember(cornerStyle) { shapesOf(cornerStyle) }
     // Soft, accent-tinted ripple instead of the default grey splash.
     val ripple = RippleConfiguration(
         color = scheme.primary,
         rippleAlpha = RippleAlpha(draggedAlpha = 0.16f, focusedAlpha = 0.12f, hoveredAlpha = 0.08f, pressedAlpha = 0.14f),
     )
     CompositionLocalProvider(
-        LocalQtExtras provides QtExtras(darkTheme, Brush.linearGradient(listOf(start, end)), start, end),
+        LocalQtExtras provides QtExtras(
+            isDark = darkTheme,
+            amoled = amoled,
+            brand = Brush.linearGradient(listOf(start, end)),
+            brandStart = start,
+            brandEnd = end,
+            glassStyle = glassStyle,
+            cornerStyle = cornerStyle,
+            dockStyle = dockStyle,
+            iconStyle = iconStyle,
+            ambientGlow = ambientGlow,
+        ),
         LocalRippleConfiguration provides ripple,
     ) {
-        MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
+        MaterialTheme(colorScheme = scheme, typography = typography, shapes = appShapes) {
             // Default text/icon colour for everything not inside a Surface: without this, plain Text()
             // falls back to black, which is unreadable in dark mode.
             CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)

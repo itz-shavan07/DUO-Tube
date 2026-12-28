@@ -14,7 +14,8 @@ internal actual val platformDataModule: org.koin.core.module.Module = module {
             partsDir = DesktopDirs.parts,
             vaultRoot = File(DesktopDirs.data, "vault"),
             scanFiles = {},
-        ) { get<SettingsRepository>().current().downloadDir }
+            downloadDir = { get<SettingsRepository>().current().downloadDir },
+        )
     }
     single<BrowserRepository> {
         val prefs = Preferences.userRoot().node("com/edureminder/quicktube/sites")

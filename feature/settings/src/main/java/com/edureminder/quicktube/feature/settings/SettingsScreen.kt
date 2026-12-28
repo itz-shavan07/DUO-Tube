@@ -47,6 +47,7 @@ class SettingsActions(
     val notificationSettings: () -> Unit,
     val theme: () -> Unit,
     val privacySettings: () -> Unit,
+    val backup: () -> Unit,
     val recycleBin: () -> Unit,
     val deletedHistory: () -> Unit,
     val statusSaver: () -> Unit,
@@ -136,6 +137,10 @@ fun SettingsScreen(actions: SettingsActions) {
                 NavRow(QtIcons.Lock, "Vault", "Hide private files behind a PIN", trailing = if (!s.vaultPin.isNullOrBlank()) "Active" else null, tint = Pink, onClick = actions.vault)
                 RowDivider()
                 NavRow(QtIcons.ContentCut, "Media trimmer", "Cut video clips or make M4A ringtones", tint = Orange, onClick = actions.mediaTrimmer)
+                RowDivider()
+                NavRow(QtIcons.CleaningServices, "Storage cleaner", "Free app cache and temporary parts", tint = Teal, onClick = actions.storageClean)
+                RowDivider()
+                NavRow(QtIcons.Storage, "Large files", "Find heavy videos & audio taking space", tint = Amber, onClick = actions.largeFiles)
             }
         }
         item { GroupLabel("Privacy & security") }
@@ -149,6 +154,14 @@ fun SettingsScreen(actions: SettingsActions) {
                     trailing = shieldStatus,
                     tint = Green,
                     onClick = actions.privacySettings,
+                )
+                RowDivider()
+                NavRow(
+                    QtIcons.CloudUpload,
+                    "Backup & restore",
+                    "Encrypted .duobak vault backups & JSON export",
+                    tint = Blue,
+                    onClick = actions.backup,
                 )
             }
         }

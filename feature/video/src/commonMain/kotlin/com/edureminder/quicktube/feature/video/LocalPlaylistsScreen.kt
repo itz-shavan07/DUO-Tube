@@ -190,7 +190,7 @@ fun LocalPlaylistScreen(
             QtIconButton(QtIcons.Share, "Share playlist", {
                 if (list == null || items.isEmpty()) return@QtIconButton
                 // One link per line: shared to QuickTube it becomes a bulk download of the whole playlist.
-                val text = "${list.name}\n" + items.joinToString("\n") { it.url } + "\n\nShared with QuickTube"
+                val text = "${list.name}\n" + items.joinToString("\n") { it.url } + "\n\nShared with DUO Tube"
                 share(list.name, text)
             })
             QtIconButton(QtIcons.Edit, "Rename", { renaming = true })

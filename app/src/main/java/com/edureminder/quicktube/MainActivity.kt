@@ -74,11 +74,14 @@ class MainActivity : ComponentActivity() {
         player.connect()
         if (savedInstanceState == null) pendingIntent = intent
         setContent {
-            var showWelcome by remember { mutableStateOf(savedInstanceState == null) }
+            var showWelcome by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
-                if (showWelcome) {
-                    delay(2600)
+                val current = settings.current()
+                if (!current.onboarded && savedInstanceState == null) {
+                    showWelcome = true
+                    delay(700)
                     showWelcome = false
+                    settings.update { it.copy(onboarded = true) }
                 }
             }
             val s by settings.settings.collectAsStateWithLifecycle(AppSettings())

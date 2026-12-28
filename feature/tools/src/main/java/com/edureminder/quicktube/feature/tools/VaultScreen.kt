@@ -125,6 +125,20 @@ fun VaultScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit) {
                                 )
                             }
                             DropdownMenuItem(
+                                text = { Text(if (appSettings.vaultEncryptFiles) "Disable AES file encryption" else "Encrypt new files (AES-256)") },
+                                leadingIcon = { Icon(QtIcons.Shield, null) },
+                                onClick = {
+                                    showMenu = false
+                                    val next = !appSettings.vaultEncryptFiles
+                                    vm.setVaultEncryption(next)
+                                    Toast.makeText(
+                                        context,
+                                        if (next) "Newly vaulted files (<=24 MB) will be AES-256-GCM encrypted" else "New files will move unencrypted",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Lock now") },
                                 leadingIcon = { Icon(QtIcons.Lock, null) },
                                 onClick = { showMenu = false; vm.lock() },
@@ -183,6 +197,7 @@ private fun VaultContent(vm: VaultViewModel, onOpenPlayer: () -> Unit) {
             Modifier.fillMaxSize(), QtIcons.Lock)
         else LazyColumn(Modifier.fillMaxSize()) {
             items(list, key = { it.id }) { t ->
+                val encrypted = remember(t.id, t.filePath) { vm.isEncrypted(t) }
                 Row(
                     Modifier.fillMaxWidth().combinedClickable(onClick = {
                         if (t.type == ContentType.VIDEO || t.type == ContentType.AUDIO) { vm.play(t); onOpenPlayer() } else menu = t
@@ -192,7 +207,11 @@ private fun VaultContent(vm: VaultViewModel, onOpenPlayer: () -> Unit) {
                     TaskThumb(t, Modifier.width(110.dp).aspectRatio(16f / 9f))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(Format.bytes(t.totalBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (encrypted) "${Format.bytes(t.totalBytes)} · AES-256" else Format.bytes(t.totalBytes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (encrypted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     QtIconButton(QtIcons.LockOpen, "Move out of vault", { vm.unlockItems(listOf(t.id)) })
                 }

@@ -134,7 +134,7 @@ fun DesktopSettingsScreen() {
                 Group("About")
                 QtCard {
                     val uri = LocalUriHandler.current
-                    NavRow(QtIcons.Info, "QuickTube for desktop", "Version ${appVersion()} • ${System.getProperty("os.name")}") {}
+                    NavRow(QtIcons.Info, "DUO Tube for desktop", "Version ${appVersion()} • ${System.getProperty("os.name")}") {}
                     Divider()
                     NavRow(QtIcons.Public, "Website", Branding.URL) { runCatching { uri.openUri(Branding.URL) } }
                     Divider()
