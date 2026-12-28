@@ -84,7 +84,7 @@ class LinkResolver(
         )
         return SheetUi(
             loading = false, title = page?.title.orEmpty(), thumbnail = page?.thumbnail, pageUrl = url, report = report,
-            error = "No video found. Try opening the page in the QuickTube browser and play the video.",
+            error = "No video found. Try opening the page in the DUO Tube browser and play the video.",
         )
     }
 }

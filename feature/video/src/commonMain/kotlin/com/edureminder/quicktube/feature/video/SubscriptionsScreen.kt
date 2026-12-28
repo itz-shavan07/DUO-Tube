@@ -60,35 +60,68 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
-data class SubscriptionsUi(val items: List<MediaItem>? = null, val refreshing: Boolean = false, val error: String? = null)
+data class SubscriptionsUi(
+    val items: List<MediaItem>? = null,
+    val refreshing: Boolean = false,
+    val syncing: Boolean = false,
+    val syncNote: String? = null,
+    val error: String? = null,
+)
 
-class SubscriptionsViewModel(private val repo: SubscriptionRepository) : ViewModel() {
+class SubscriptionsViewModel(
+    private val repo: SubscriptionRepository,
+    private val ytAccount: com.edureminder.quicktube.core.data.YouTubeAccountRepository? = null,
+) : ViewModel() {
     val channels = repo.subscriptions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val ytState = ytAccount?.state?.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        com.edureminder.quicktube.core.data.YouTubeAccountState(),
+    ) ?: MutableStateFlow(com.edureminder.quicktube.core.data.YouTubeAccountState())
     private val _ui = MutableStateFlow(SubscriptionsUi())
     val ui: StateFlow<SubscriptionsUi> = _ui
 
     fun unsubscribe(url: String) = viewModelScope.launch { repo.unsubscribe(url) }
+
+    fun syncYouTubeChannels() {
+        val account = ytAccount ?: return
+        if (_ui.value.syncing) return
+        _ui.value = _ui.value.copy(syncing = true, syncNote = null)
+        viewModelScope.launch {
+            val count = runCatching { account.syncSubscribedChannels() }.getOrDefault(-1)
+            _ui.value = _ui.value.copy(
+                syncing = false,
+                syncNote = if (count > 0) "Synced $count channels from YouTube" else if (count == 0) "No new YouTube channels found" else "Could not reach YouTube",
+            )
+            if (count > 0) load(refresh = true)
+        }
+    }
+
+    fun dismissNote() {
+        _ui.value = _ui.value.copy(syncNote = null)
+    }
 
     fun load(refresh: Boolean = false) {
         if (!refresh && _ui.value.items != null) return
         _ui.value = _ui.value.copy(refreshing = refresh, error = null)
         viewModelScope.launch {
             _ui.value = runCatching { repo.feed() }.fold(
-                { SubscriptionsUi(items = it) },
-                { SubscriptionsUi(items = _ui.value.items, error = it.message ?: "Couldn't load new videos") },
+                { SubscriptionsUi(items = it, syncNote = _ui.value.syncNote) },
+                { SubscriptionsUi(items = _ui.value.items, syncNote = _ui.value.syncNote, error = it.message ?: "Couldn't load new videos") },
             )
         }
     }
 }
 
 /**
- * Channels followed on this phone: their newest videos together (Videos), or the channels themselves to visit or
- * unfollow (Channels). Each channel is kept by its URL, so its page opens straight from here.
+ * Channels followed on this phone (plus synced YouTube channels when connected): their newest videos together
+ * (Videos), or the channels themselves to visit or unfollow (Channels).
  */
 @Composable
 fun SubscriptionsScreen(onBack: () -> Unit, onOpen: (MediaItem) -> Unit, onChannel: (String) -> Unit) {
     val vm = koinViewModel<SubscriptionsViewModel>()
     val channels by vm.channels.collectAsStateWithLifecycle()
+    val ytState by vm.ytState.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val sheet = koinInject<DownloadSheetController>()
     var showChannels by rememberSaveable { mutableStateOf(false) }
@@ -96,7 +129,21 @@ fun SubscriptionsScreen(onBack: () -> Unit, onOpen: (MediaItem) -> Unit, onChann
     LaunchedEffect(channels?.size) { if (channels != null) vm.load(refresh = ui.items != null) }
     Scaffold(topBar = {
         Column {
-            QtTopBar("Subscriptions", onBack, subtitle = channels?.let { "${it.size} channels · saved on ${com.edureminder.quicktube.core.ui.thisDevice}" })
+            QtTopBar(
+                "Subscriptions",
+                onBack,
+                subtitle = ui.syncNote ?: channels?.let { "${it.size} channels · saved on ${com.edureminder.quicktube.core.ui.thisDevice}" },
+                actions = {
+                    if (ytState.connected) {
+                        com.edureminder.quicktube.core.designsystem.QtIconButton(
+                            icon = QtIcons.Sync,
+                            contentDescription = "Sync from YouTube account",
+                            enabled = !ui.syncing,
+                            onClick = vm::syncYouTubeChannels,
+                        )
+                    }
+                },
+            )
             if (!channels.isNullOrEmpty()) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QtChip("Videos", !showChannels, { showChannels = false })
                 QtChip("Channels", showChannels, { showChannels = true })
@@ -107,7 +154,13 @@ fun SubscriptionsScreen(onBack: () -> Unit, onOpen: (MediaItem) -> Unit, onChann
         val list = channels
         when {
             list == null -> LoadingBox(mod)
-            list.isEmpty() -> EmptyBox("No subscriptions yet", "Open a channel and tap Subscribe. Its new videos show up here.", mod, QtIcons.Subscriptions)
+            list.isEmpty() -> EmptyBox(
+                "No subscriptions yet",
+                if (ytState.connected) "Tap Sync above to import channels from your connected YouTube account, or subscribe to any channel."
+                else "Open a channel and tap Subscribe. Its new videos show up here.",
+                mod,
+                QtIcons.Subscriptions,
+            )
             showChannels -> LazyColumn(mod, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)) {
                 items(list.sortedBy { it.name.lowercase() }, key = { it.url }) { c ->
                     ChannelRow(c, onOpen = { onChannel(c.url) }, onUnsubscribe = { leaving = c })

@@ -28,11 +28,35 @@ class BackupFileTest {
 
     @Test
     fun settingsApplyAndIgnoreJunk() {
-        val s = BackupFile.applySettings(AppSettings(), mapOf("themeMode" to "DARK", "playbackSpeed" to "1.25", "videoEndMode" to "nonsense", "sponsorBlock" to "false"))
+        val s = BackupFile.applySettings(
+            AppSettings(),
+            mapOf(
+                "themeMode" to "DARK",
+                "playbackSpeed" to "1.25",
+                "videoEndMode" to "nonsense",
+                "sponsorBlock" to "false",
+                "glassStyle" to "CRYSTAL",
+                "cornerStyle" to "BALANCED",
+                "dockStyle" to "SLIM_DOCK",
+                "iconStyle" to "MINIMAL",
+                "ambientGlow" to "false",
+            ),
+        )
         assertEquals(ThemeMode.DARK, s.themeMode)
         assertEquals(1.25f, s.playbackSpeed)
         assertEquals(VideoEndMode.REPEAT_ONE, s.videoEndMode)
         assertEquals(false, s.sponsorBlock)
+        assertEquals(com.edureminder.quicktube.core.model.GlassStyle.CRYSTAL, s.glassStyle)
+        assertEquals(com.edureminder.quicktube.core.model.CornerStyle.BALANCED, s.cornerStyle)
+        assertEquals(com.edureminder.quicktube.core.model.DockStyle.SLIM_DOCK, s.dockStyle)
+        assertEquals(com.edureminder.quicktube.core.model.IconStylePreference.MINIMAL, s.iconStyle)
+        assertEquals(false, s.ambientGlow)
+    }
+
+    @Test
+    fun decodesLegacyQuickTubeHeader() {
+        val legacy = BackupFile.decode("""{"app":"QuickTube","version":1}""")
+        assertEquals("QuickTube", legacy.app)
     }
 
     @Test(expected = IllegalArgumentException::class)

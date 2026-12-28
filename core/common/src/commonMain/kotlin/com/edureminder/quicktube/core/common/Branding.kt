@@ -4,7 +4,7 @@ package com.edureminder.quicktube.core.common
 object Branding {
     const val APP = "DUO Tube"
     const val DOMAIN = "DUO"
-    const val URL = "https://github.com/savan5685k-beep/DUO-Tube"
+    const val URL = "https://github.com/itz-shavan07/DUO-Tube"
 
     /**
      * Added to the end of every file name, before the extension. Letters, digits, spaces, a dash and dots only, so the

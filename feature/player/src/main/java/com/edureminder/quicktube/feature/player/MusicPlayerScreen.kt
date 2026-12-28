@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -164,7 +165,8 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
                 }
                 Row(
                     Modifier.clip(RoundedCornerShape(50))
-                        .background(if (ab.startMs >= 0L) base.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f))
+                        .background(if (ab.startMs >= 0L) base.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.14f))
+                        .border(0.85.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
                         .pressable(scaleDown = 0.95f, onClick = {
                             when {
                                 ab.isActive -> controller.clearAbLoop()
@@ -180,7 +182,9 @@ fun MusicPlayerScreen(onBack: () -> Unit) {
                 }
                 Row(
                     Modifier.weight(1f, fill = false).clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.12f)).pressable(scaleDown = 0.95f, onClick = { queueOpen = true })
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(0.85.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(50))
+                        .pressable(scaleDown = 0.95f, onClick = { queueOpen = true })
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -266,9 +270,12 @@ private fun TopBar(onBack: () -> Unit, onLyrics: () -> Unit, onEqualizer: () -> 
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, size: Int = 44, tint: Color = Color.White) {
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).pressable(scaleDown = 0.88f, onClick = onClick),
+        Modifier.size(size.dp).clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(0.85.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+            .pressable(scaleDown = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = tint, modifier = Modifier.size((size * 0.55f).dp)) }
+    ) { Icon(icon, label, tint = tint, modifier = Modifier.size((size * 0.52f).dp)) }
 }
 
 /** The cover: breathes slightly smaller while paused, follows the finger sideways and changes song past a third. */
@@ -291,8 +298,10 @@ private fun Artwork(item: PlayItem, playing: Boolean, modifier: Modifier, onNext
                     onDragCancel = { drag = 0f },
                 ) { _, d -> drag += d }
             }
-            .shadow(24.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(RoundedCornerShape(22.dp)).background(Color(0xFF26262B)),
+            .shadow(24.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF26262B))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(24.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(QtIcons.MusicNote, null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(72.dp))

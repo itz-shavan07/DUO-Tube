@@ -18,10 +18,13 @@ object VaultCrypto {
     private const val HEADER_BYTES = 7 + 1 + IV_BYTES
     private const val GCM_TAG_BITS = 128
 
+    fun isEncryptedHeader(prefix: ByteArray): Boolean =
+        prefix.size >= MAGIC.size + 1 &&
+            prefix.copyOfRange(0, MAGIC.size).contentEquals(MAGIC) &&
+            prefix[MAGIC.size] == VERSION
+
     fun isEncryptedBytes(data: ByteArray): Boolean =
-        data.size >= HEADER_BYTES + 16 &&
-            data.copyOfRange(0, MAGIC.size).contentEquals(MAGIC) &&
-            data[MAGIC.size] == VERSION
+        data.size >= HEADER_BYTES + 16 && isEncryptedHeader(data)
 
     fun encryptBytes(plain: ByteArray, key: SecretKey): ByteArray {
         val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }

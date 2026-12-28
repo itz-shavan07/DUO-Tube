@@ -6,7 +6,7 @@ import org.koin.dsl.module
 val toolsModule = module {
     viewModel { RecycleBinViewModel(get()) }
     viewModel { DeletedHistoryViewModel(get(), get(), get()) }
-    viewModel { VaultViewModel(get(), get(), get()) }
+    viewModel { VaultViewModel(get(), get(), get(), get(), getOrNull()) }
     viewModel { StatusSaverViewModel(get(), get(), get()) }
     viewModel { LargeFilesViewModel(get()) }
     viewModel { AppManagerViewModel(get()) }

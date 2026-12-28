@@ -94,7 +94,7 @@ object GalleryActions {
             Toast.makeText(context, "No app can do this", Toast.LENGTH_SHORT).show()
         } catch (_: SecurityException) {
             // Access to the file was lost (permission revoked, or only some photos allowed on Android 14+).
-            Toast.makeText(context, "QuickTube can't open this file", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "DUO Tube can't open this file", Toast.LENGTH_SHORT).show()
         }
     }
 }

@@ -136,6 +136,13 @@ fun PrivacySettingsScreen(onBack: () -> Unit, onOpenVault: () -> Unit) {
                         icon = QtIcons.Lock,
                     ) { v -> vm.update { it.copy(vaultAutoLockOnBackground = v) } }
                     RowDivider()
+                    SwitchRow(
+                        title = "Encrypt newly vaulted files (AES-256)",
+                        summary = "Hardware Keystore AES-256-GCM encryption at rest for files up to 24 MB",
+                        checked = s.vaultEncryptFiles,
+                        icon = QtIcons.Shield,
+                    ) { v -> vm.update { it.copy(vaultEncryptFiles = v) } }
+                    RowDivider()
                     NavRow(QtIcons.Lock, "Vault", pinStatus, tint = VaultPink, onClick = onOpenVault)
                 }
             }

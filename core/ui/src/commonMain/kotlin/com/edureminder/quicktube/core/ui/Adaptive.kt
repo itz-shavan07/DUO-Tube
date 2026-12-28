@@ -97,8 +97,14 @@ fun QtNavRail(
     footer: @Composable ColumnScope.() -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val ex = com.edureminder.quicktube.core.designsystem.LocalQtExtras.current
     Column(
-        modifier.fillMaxHeight().width(if (expanded) 220.dp else 88.dp).background(cs.surfaceContainerLow).systemBarsPadding()
+        modifier.fillMaxHeight().width(if (expanded) 220.dp else 88.dp)
+            .background(
+                if (ex.isGlass) cs.surfaceContainerLow.copy(alpha = if (ex.isDark) 0.72f else 0.84f)
+                else cs.surfaceContainerLow,
+            )
+            .systemBarsPadding()
             .padding(vertical = 12.dp, horizontal = if (expanded) 12.dp else 8.dp),
         horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -107,11 +113,12 @@ fun QtNavRail(
         Spacer(Modifier.height(8.dp))
         items.forEachIndexed { i, item ->
             val on = i == selected
-            val bg by animateColorAsState(if (on) cs.primary.copy(alpha = 0.16f) else Color.Transparent, label = "rail")
+            val bg by animateColorAsState(if (on) cs.primary.copy(alpha = 0.20f) else Color.Transparent, label = "rail")
             val tint = if (on) cs.primary else cs.onSurfaceVariant
             if (expanded) {
                 androidx.compose.foundation.layout.Row(
-                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(bg)
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+                        .background(bg)
                         .pressable(scaleDown = 0.97f, onClick = { onSelect(i) }).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

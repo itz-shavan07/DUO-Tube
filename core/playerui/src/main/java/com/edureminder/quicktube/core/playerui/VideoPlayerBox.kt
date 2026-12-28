@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import android.widget.Toast
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -230,7 +231,9 @@ fun VideoPlayerBox(
                     verticalAlignment = Alignment.CenterVertically) {
                     if (showPrevNext || onNext != null) CenterIcon(QtIcons.SkipPrevious, "Previous", 30.dp, enabled = hasPrevious) { controller.previous(); touch() }
                     Box(
-                        Modifier.size(if (fullscreen) 72.dp else 60.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))
+                        Modifier.size(if (fullscreen) 72.dp else 60.dp).clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.44f))
+                            .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
                             .pressable(scaleDown = 0.9f, onClick = {
                                 if (state.ended) { controller.seekTo(0); controller.resume() } else controller.togglePlay(); touch()
                             }),
@@ -290,9 +293,11 @@ private fun FloatingPlaceholder(artwork: String?, modifier: Modifier) {
             Text("Playing in picture-in-picture", color = Color.White, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp))
             Text(
-                "Show here", color = Color.Black, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(top = 14.dp).clip(CircleShape).background(Color.White)
-                    .pressable(onClick = { PipState.recall.value++ }).padding(horizontal = 18.dp, vertical = 9.dp),
+                "Show here", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 14.dp).clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .border(0.9.dp, Color.White.copy(alpha = 0.32f), CircleShape)
+                    .pressable(onClick = { PipState.recall.value++ }).padding(horizontal = 20.dp, vertical = 10.dp),
             )
         }
     }
@@ -329,17 +334,26 @@ private fun rememberPlayerPosition(controller: PlayerController, state: Playback
 
 @Composable
 private fun TopIcon(icon: ImageVector, description: String, onClick: () -> Unit, on: Boolean = false) {
-    Box(Modifier.size(44.dp).clip(CircleShape).pressable(scaleDown = 0.88f, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, description, tint = Color.White, modifier = Modifier.size(24.dp))
+    Box(
+        Modifier.padding(2.dp).size(40.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.34f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .pressable(scaleDown = 0.88f, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(22.dp))
         // YouTube marks captions that are on with a red bar under the icon.
-        if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp).size(18.dp, 2.dp).background(Color(0xFFFF0033)))
+        if (on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(16.dp, 2.dp).background(Color(0xFFFF0033)))
     }
 }
 
 @Composable
 private fun CenterIcon(icon: ImageVector, description: String, size: androidx.compose.ui.unit.Dp, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).pressable(enabled = enabled, scaleDown = 0.88f, onClick = onClick),
+        Modifier.size(48.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.36f))
+            .border(0.8.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+            .pressable(enabled = enabled, scaleDown = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, tint = Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(size)) }
 }

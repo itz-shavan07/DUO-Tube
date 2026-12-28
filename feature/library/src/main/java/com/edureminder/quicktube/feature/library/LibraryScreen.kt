@@ -63,8 +63,10 @@ import com.edureminder.quicktube.core.designsystem.IconTile
 import com.edureminder.quicktube.core.designsystem.LocalQtExtras
 import com.edureminder.quicktube.core.designsystem.QtChip
 import com.edureminder.quicktube.core.designsystem.QtColors
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
 import com.edureminder.quicktube.core.designsystem.QtIconButton
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.model.ContentType
 import com.edureminder.quicktube.core.model.DownloadStatus
@@ -106,19 +108,25 @@ fun LibraryScreen(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
     ) { scan() }
 
-    // Files deleted by another app while QuickTube was away drop out of the list.
+    // Files deleted by another app while DUO Tube was away drop out of the list.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { vm.recheckFiles(); onPauseOrDispose { } }
 
     BackHandler(selection != null || searching) { selection = null; searching = false; vm.query.value = "" }
 
     Column(modifier.fillMaxSize().statusBarsPadding()) {
         val sel = selection
+        val ex = LocalQtExtras.current
         AnimatedContent(
             when { sel != null -> 1; searching -> 2; else -> 0 },
             transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "header",
         ) { mode ->
             when (mode) {
-                1 -> Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                1 -> Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(58.dp)
+                        .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     val s = selection.orEmpty()
                     QtIconButton(QtIcons.Close, "Close", { selection = null })
                     Text("${s.size} selected", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 6.dp))
@@ -137,12 +145,12 @@ fun LibraryScreen(
                         TextField(
                             q, { vm.query.value = it },
                             Modifier.weight(1f).padding(end = 8.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(50)),
+                                .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED),
                             placeholder = { Text("Search downloads") }, singleLine = true,
                             leadingIcon = { Icon(QtIcons.Search, null, Modifier.size(20.dp)) },
                             colors = TextFieldDefaults.colors(
                                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                             ),
                             shape = RoundedCornerShape(50),
                         )
@@ -270,16 +278,21 @@ fun GradientProgress(progress: Float, modifier: Modifier = Modifier, indetermina
 
 @Composable
 private fun ActiveCard(task: DownloadTask, count: Int, speed: Long, onClick: () -> Unit) {
+    val ex = LocalQtExtras.current
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()
+            .liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
             .pressable(scaleDown = 0.98f, onClick = onClick).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Downloading", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Box(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Box(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                    .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            ) {
+                Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
             Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -331,7 +344,14 @@ fun statusText(task: DownloadTask, speed: Long): String = when (task.status) {
 
 @Composable
 fun FileThumb(task: DownloadTask, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+    val ex = LocalQtExtras.current
+    val thumbShape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.clip(thumbShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(0.75.dp, Color.White.copy(alpha = if (ex.isDark) 0.16f else 0.48f), thumbShape),
+        contentAlignment = Alignment.Center,
+    ) {
         val file = File(task.filePath)
         val model: Any? = when {
             task.type == ContentType.IMAGE && file.exists() -> file

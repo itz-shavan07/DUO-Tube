@@ -169,7 +169,8 @@ fun AppNavHost(nav: NavHostController) {
     // The phone's own navigation bar (gesture pill or buttons), which content must also clear.
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Surface (not a plain Box) so screens get the theme's content colour, like Scaffold provided before.
-    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+    androidx.compose.material3.Surface(color = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
+    com.edureminder.quicktube.core.designsystem.QtGlassBackdrop {
     // Tablets, foldables and phones in landscape: the tabs move to a side rail instead of the floating bottom bar.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     val widthClass = com.edureminder.quicktube.core.ui.WidthClass.of(maxWidth)
@@ -194,7 +195,7 @@ fun AppNavHost(nav: NavHostController) {
     Row(Modifier.fillMaxSize()) {
     if (rail) com.edureminder.quicktube.core.ui.QtNavRail(
         tabs.map { com.edureminder.quicktube.core.ui.QtNavItem(it.label, it.icon, it.selectedIcon) }, selectedTab.coerceAtLeast(0), { selectTab(it) },
-        badges = mapOf(2 to activeCount), expanded = widthClass == com.edureminder.quicktube.core.ui.WidthClass.EXPANDED,
+        badges = mapOf(4 to activeCount), expanded = widthClass == com.edureminder.quicktube.core.ui.WidthClass.EXPANDED,
     )
     Box(Modifier.weight(1f).fillMaxHeight()) {
         // Tab screens draw behind the floating bar (and see their content through the gaps around it);
@@ -252,6 +253,7 @@ fun AppNavHost(nav: NavHostController) {
                         openSubscriptions = { nav.navigate(SubscriptionsRoute) },
                         openPlaylists = { music -> nav.navigate(LocalPlaylistsRoute(music)) },
                         openLocalPlaylist = { id -> nav.navigate(LocalPlaylistRoute(id)) },
+                        openYouTubeAccount = { nav.navigate(YouTubeAccountRoute) },
                     ),
                     Modifier.statusBarsPadding(),
                 )
@@ -327,6 +329,8 @@ fun AppNavHost(nav: NavHostController) {
                         notificationSettings = { nav.navigate(NotificationSettingsRoute) },
                         theme = { nav.navigate(ThemeSettingsRoute) },
                         privacySettings = { nav.navigate(PrivacySettingsRoute) },
+                        backup = { nav.navigate(BackupRoute) },
+                        youtubeAccount = { nav.navigate(YouTubeAccountRoute) },
                         recycleBin = { nav.navigate(RecycleBinRoute) },
                         deletedHistory = { nav.navigate(DeletedHistoryRoute) },
                         statusSaver = { nav.navigate(StatusSaverRoute) },
@@ -349,6 +353,8 @@ fun AppNavHost(nav: NavHostController) {
                     onOpenVault = { nav.navigate(VaultRoute) },
                 )
             }
+            composable<BackupRoute> { com.edureminder.quicktube.feature.settings.BackupScreen(nav::popBackStack) }
+            composable<YouTubeAccountRoute> { com.edureminder.quicktube.feature.browser.YouTubeConnectScreen(nav::popBackStack) }
             composable<LanguageRoute> { RegionScreen(nav::popBackStack) }
             composable<AboutRoute> { AboutScreen(nav::popBackStack) }
             composable<RecycleBinRoute> { RecycleBinScreen(nav::popBackStack, onHistory = { nav.navigate(DeletedHistoryRoute) }) }
@@ -456,9 +462,10 @@ fun AppNavHost(nav: NavHostController) {
                 if (galleryId != null) GalleryPlayerActivity.start(context, galleryId) else nav.navigate(PlayerRoute) { launchSingleTop = true }
             })
             if (onTab && !barHidden.value && !rail) {
-                FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(3 to activeCount))
+                FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(4 to activeCount))
             } else if (miniVisible) Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
+    }
     }
     }
     }

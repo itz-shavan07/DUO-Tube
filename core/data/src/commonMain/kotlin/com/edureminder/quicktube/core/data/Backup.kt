@@ -27,7 +27,7 @@ import kotlinx.serialization.json.Json
 /** Everything worth keeping when changing phones (no downloaded files, no vault PIN, no passwords). */
 @Serializable
 data class BackupFile(
-    val app: String = "QuickTube",
+    val app: String = "DUO",
     val version: Int = 1,
     val createdAt: Long = 0,
     val history: List<HistoryRow> = emptyList(),
@@ -72,6 +72,12 @@ data class BackupFile(
             "autoPip" to "${s.autoPip}", "autoplayNext" to "${s.autoplayNext}", "autoSubtitles" to "${s.autoSubtitles}",
             "saveSubtitles" to "${s.saveSubtitles}", "defaultQuality" to s.defaultQuality, "sponsorBlock" to "${s.sponsorBlock}",
             "captionStyle" to s.captionStyle.encode(),
+            "glassStyle" to s.glassStyle.name,
+            "cornerStyle" to s.cornerStyle.name,
+            "dockStyle" to s.dockStyle.name,
+            "iconStyle" to s.iconStyle.name,
+            "ambientGlow" to "${s.ambientGlow}",
+            "youtubeAccountFeedEnabled" to "${s.youtubeAccountFeedEnabled}",
         )
 
         /** [s] with a backup's settings on top (unknown or broken values are left as they were). */
@@ -94,6 +100,12 @@ data class BackupFile(
                 saveSubtitles = b("saveSubtitles", s.saveSubtitles), defaultQuality = m["defaultQuality"] ?: s.defaultQuality,
                 sponsorBlock = b("sponsorBlock", s.sponsorBlock),
                 captionStyle = m["captionStyle"]?.let { CaptionStyle.decode(it) } ?: s.captionStyle,
+                glassStyle = m["glassStyle"]?.let { runCatching { com.edureminder.quicktube.core.model.GlassStyle.valueOf(it) }.getOrNull() } ?: s.glassStyle,
+                cornerStyle = m["cornerStyle"]?.let { runCatching { com.edureminder.quicktube.core.model.CornerStyle.valueOf(it) }.getOrNull() } ?: s.cornerStyle,
+                dockStyle = m["dockStyle"]?.let { runCatching { com.edureminder.quicktube.core.model.DockStyle.valueOf(it) }.getOrNull() } ?: s.dockStyle,
+                iconStyle = m["iconStyle"]?.let { runCatching { com.edureminder.quicktube.core.model.IconStylePreference.valueOf(it) }.getOrNull() } ?: s.iconStyle,
+                ambientGlow = b("ambientGlow", s.ambientGlow),
+                youtubeAccountFeedEnabled = b("youtubeAccountFeedEnabled", s.youtubeAccountFeedEnabled),
             )
         }
     }

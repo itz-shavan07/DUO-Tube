@@ -102,7 +102,7 @@ class DesktopPlayer(
         url: String, title: String, key: String, audioUrl: String? = null, isVideo: Boolean = true,
         subtitle: String = "", artwork: String? = null, startMs: Long = 0, userAgent: String? = null, historyKey: String? = null,
     ) {
-        val p = player ?: run { _state.update { it.copy(error = "Install VLC to play videos in QuickTube") }; return }
+        val p = player ?: run { _state.update { it.copy(error = "Install VLC to play videos in DUO Tube") }; return }
         saveProgress()
         frame = null
         this.historyKey = historyKey

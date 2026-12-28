@@ -69,6 +69,10 @@ import com.edureminder.quicktube.core.common.AdultContentFilter
 import com.edureminder.quicktube.core.data.SearchHistoryRepository
 import com.edureminder.quicktube.core.designsystem.LocalBottomBarHeight
 import com.edureminder.quicktube.core.designsystem.QtChip
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
+import com.edureminder.quicktube.core.designsystem.QtIconButton
+import com.edureminder.quicktube.core.designsystem.QtIconStyle
+import com.edureminder.quicktube.core.designsystem.liquidGlass
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
 import com.edureminder.quicktube.core.designsystem.pressable
 import com.edureminder.quicktube.core.model.ItemKind
@@ -179,7 +183,11 @@ private val filters = listOf(
  */
 @Composable
 internal fun YouTubeTab(
-    actions: HomeActions, onDownload: (MediaItem) -> Unit,
+    actions: HomeActions,
+    onDownload: (MediaItem) -> Unit,
+    accountConnected: Boolean = false,
+    accountAvatar: String? = null,
+    accountName: String = "",
     feedChips: @Composable () -> Unit,
     feed: @Composable (top: Dp) -> Unit,
 ) {
@@ -219,10 +227,18 @@ internal fun YouTubeTab(
                 else -> feed(top)
             }
         }
+        val ex = com.edureminder.quicktube.core.designsystem.LocalQtExtras.current
         Column(
             Modifier.fillMaxWidth().onSizeChanged { header.height = it.height }
                 .graphicsLayer { translationY = header.offset }
-                .background(MaterialTheme.colorScheme.background),
+                .background(
+                    if (ex.isGlass) Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                        ),
+                    ) else Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background)),
+                ),
         ) {
             SearchField(
                 text = typed, onText = { vm.typed.value = it }, onSubmit = { submit(typed) },
@@ -232,6 +248,10 @@ internal fun YouTubeTab(
                 onHistory = actions.openWatchHistory,
                 onPlaylists = { actions.openPlaylists(false) },
                 onSubscriptions = actions.openSubscriptions,
+                accountConnected = accountConnected,
+                accountAvatar = accountAvatar,
+                accountName = accountName,
+                onYouTubeAccount = actions.openYouTubeAccount,
             )
             when (mode) {
                 1 -> LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,13 +269,18 @@ private fun SearchField(
     onHistory: () -> Unit,
     onPlaylists: () -> Unit,
     onSubscriptions: () -> Unit,
+    accountConnected: Boolean = false,
+    accountAvatar: String? = null,
+    accountName: String = "",
+    onYouTubeAccount: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val requester = remember { FocusRequester() }
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
-            .background(cs.surfaceContainerHigh).pressable(scaleDown = 0.99f, role = null, onClick = { requester.requestFocus() })
-            .padding(start = 16.dp, end = 4.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(50.dp)
+            .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED)
+            .pressable(scaleDown = 0.99f, role = null, onClick = { requester.requestFocus() })
+            .padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(QtIcons.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -270,24 +295,31 @@ private fun SearchField(
                 modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { onFocus(it.isFocused) },
             )
         }
-        if (showClear) Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).pressable(scaleDown = 0.85f, onClick = onClear),
-            contentAlignment = Alignment.Center,
-        ) { Icon(QtIcons.Close, "Clear", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-        // Channels followed here and their new videos.
-        if (!showClear) Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).pressable(scaleDown = 0.85f, onClick = onSubscriptions),
-            contentAlignment = Alignment.Center,
-        ) { Icon(QtIcons.Subscriptions, "Subscriptions", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-        // Video playlists made here, then watch history (what was watched here, and where it was left).
-        if (!showClear) Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).pressable(scaleDown = 0.85f, onClick = onPlaylists),
-            contentAlignment = Alignment.Center,
-        ) { Icon(QtIcons.PlaylistPlay, "Your playlists", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
-        if (!showClear) Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).pressable(scaleDown = 0.85f, onClick = onHistory),
-            contentAlignment = Alignment.Center,
-        ) { Icon(QtIcons.History, "Watch history", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+        if (showClear) {
+            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.Close, "Clear", onClear, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
+        } else {
+            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.Subscriptions, "Subscriptions", onSubscriptions, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
+            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.PlaylistPlay, "Your playlists", onPlaylists, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
+            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.History, "Watch history", onHistory, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
+            if (onYouTubeAccount != null) {
+                Box(
+                    Modifier.padding(start = 2.dp).size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .pressable(scaleDown = 0.88f, onClick = onYouTubeAccount),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (accountConnected && !accountAvatar.isNullOrBlank()) {
+                        com.edureminder.quicktube.core.ui.Avatar(accountAvatar, size = 30)
+                    } else {
+                        Icon(
+                            QtIcons.AccountCircle,
+                            contentDescription = if (accountConnected) accountName.ifBlank { "YouTube account" } else "Connect YouTube",
+                            tint = if (accountConnected) Color(0xFF2FCB7A) else cs.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

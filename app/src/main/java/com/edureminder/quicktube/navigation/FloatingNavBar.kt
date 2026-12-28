@@ -74,34 +74,76 @@ fun FloatingNavBar(
     badges: Map<Int, Int> = emptyMap(),
 ) {
     val ex = LocalQtExtras.current
+    val cs = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
+    val isSlim = ex.dockStyle == com.edureminder.quicktube.core.model.DockStyle.SLIM_DOCK
     // Local selection so the pill moves on tap, before navigation finishes.
     var current by remember { mutableIntStateOf(selected.coerceAtLeast(0)) }
     LaunchedEffect(selected) { if (selected >= 0) current = selected }
     val expand = remember(tabs.size) { List(tabs.size) { i -> Animatable(if (i == current) 1f else 0f) } }
-    LaunchedEffect(current) {
+    LaunchedEffect(current, isSlim) {
         val spec = spring<Float>(dampingRatio = 0.74f, stiffness = 440f)
-        expand.forEachIndexed { i, a -> launch { a.animateTo(if (i == current) 1f else 0f, spec) } }
+        expand.forEachIndexed { i, a -> launch { a.animateTo(if (i == current && !isSlim) 1f else 0f, spec) } }
     }
 
     val shape = RoundedCornerShape(50)
-    // Follows the theme: a sleek translucent dark capsule in dark theme, a crisp frosted card in light theme;
-    // the selected tab keeps the brand gradient pill in both.
-    val dock = if (ex.isDark) Color(0xFF1A1F29).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
-    val rim = if (ex.isDark) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.04f)))
-    else Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.04f), Color.Black.copy(alpha = 0.10f)))
+    val glassBoost = when (ex.glassStyle) {
+        com.edureminder.quicktube.core.model.GlassStyle.CRYSTAL -> 1.15f
+        com.edureminder.quicktube.core.model.GlassStyle.PURE -> 0f
+        else -> 1f
+    }
+    val dockBrush = if (glassBoost == 0f) {
+        Brush.verticalGradient(listOf(cs.surfaceContainerHigh, cs.surfaceContainerLow))
+    } else if (ex.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF232936).copy(alpha = (0.78f / glassBoost).coerceIn(0.58f, 0.88f)),
+                Color(0xFF141820).copy(alpha = (0.88f / glassBoost).coerceIn(0.72f, 0.94f)),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.88f / glassBoost).coerceIn(0.68f, 0.95f)),
+                cs.surfaceContainerLow.copy(alpha = (0.82f / glassBoost).coerceIn(0.66f, 0.92f)),
+            ),
+        )
+    }
+    val rim = if (ex.isDark) {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (glassBoost > 1f) 0.36f else 0.24f),
+                ex.brandStart.copy(alpha = 0.20f),
+                Color.White.copy(alpha = 0.06f),
+            ),
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.96f),
+                ex.brandStart.copy(alpha = 0.24f),
+                Color.Black.copy(alpha = 0.08f),
+            ),
+        )
+    }
+    val ringColor = if (ex.isDark) Color(0xFF181D26) else Color.White
     val edges = remember(tabs.size) { FloatArray(tabs.size + 1) }
 
     Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(start = if (isSlim) 32.dp else 18.dp, end = if (isSlim) 32.dp else 18.dp, top = 6.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Layout(
             content = {
                 tabs.forEachIndexed { i, tab ->
                     Slot(
-                        tab, badges[i] ?: 0, ring = if (i == current) Color.White else dock, progress = { expand[i].value },
+                        tab = tab,
+                        badge = badges[i] ?: 0,
+                        ring = if (i == current) Color.White else ringColor,
+                        progress = { expand[i].value },
                         selected = i == current,
+                        slimSelected = isSlim && i == current,
                         onClick = {
                             if (current != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             current = i
@@ -111,27 +153,37 @@ fun FloatingNavBar(
                 }
             },
             modifier = Modifier
-                .widthIn(max = 440.dp)
+                .widthIn(max = if (isSlim) 390.dp else 440.dp)
                 .fillMaxWidth()
-                .height(66.dp)
-                .shadow(22.dp, shape, ambientColor = Color.Black.copy(alpha = if (ex.isDark) 0.45f else 0.14f), spotColor = Color.Black.copy(alpha = if (ex.isDark) 0.78f else 0.20f))
+                .height(if (isSlim) 56.dp else 66.dp)
+                .shadow(
+                    elevation = 24.dp,
+                    shape = shape,
+                    ambientColor = ex.brandStart.copy(alpha = if (ex.isDark) 0.28f else 0.16f),
+                    spotColor = Color.Black.copy(alpha = if (ex.isDark) 0.72f else 0.22f),
+                )
                 .clip(shape)
-                .background(dock)
+                .background(dockBrush, shape)
                 .border(1.dp, rim, shape)
-                .padding(6.dp)
+                .padding(if (isSlim) 5.dp else 6.dp)
                 .drawBehind {
                     slotEdges(size.width, expand, edges)
                     var sum = 0f; var l = 0f; var r = 0f
-                    expand.forEachIndexed { i, a ->
-                        val e = a.value.coerceAtLeast(0f)
-                        sum += e; l += e * edges[i]; r += e * edges[i + 1]
+                    if (isSlim) {
+                        val idx = current.coerceIn(0, tabs.lastIndex)
+                        l = edges[idx]
+                        r = edges[idx + 1]
+                        sum = 1f
+                    } else {
+                        expand.forEachIndexed { i, a ->
+                            val e = a.value.coerceAtLeast(0f)
+                            sum += e; l += e * edges[i]; r += e * edges[i + 1]
+                        }
                     }
                     if (sum < 0.001f) return@drawBehind
                     l /= sum; r /= sum
                     val radius = CornerRadius(size.height / 2)
-                    // A soft brand halo (a blurred shadow layer re-renders every frame and janks low-end GPUs), the gradient
-                    // pill, then a top sheen for depth.
-                    for ((spread, a) in listOf(5.dp to 0.08f, 2.5.dp to 0.14f)) {
+                    for ((spread, a) in listOf(5.dp to 0.10f, 2.5.dp to 0.16f)) {
                         val h = spread.toPx()
                         drawRoundRect(
                             ex.brandEnd.copy(alpha = a), topLeft = Offset(l - h, -h),
@@ -143,7 +195,7 @@ fun FloatingNavBar(
                         topLeft = Offset(l, 0f), size = Size(r - l, size.height), cornerRadius = radius,
                     )
                     drawRoundRect(
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), endY = size.height * 0.55f),
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent), endY = size.height * 0.55f),
                         topLeft = Offset(l, 0f), size = Size(r - l, size.height), cornerRadius = radius,
                     )
                 },
@@ -173,14 +225,19 @@ private fun Slot(
     ring: Color,
     progress: () -> Float,
     selected: Boolean,
+    slimSelected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val muted = if (LocalQtExtras.current.isDark) Color.White.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurfaceVariant
     Layout(
         content = {
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                Icon(tab.icon, null, tint = muted, modifier = Modifier.size(21.dp).graphicsLayer { alpha = 1f - progress().coerceIn(0f, 1f) })
-                Icon(tab.selectedIcon, null, tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer { alpha = progress().coerceIn(0f, 1f) })
+                Icon(tab.icon, null, tint = muted, modifier = Modifier.size(21.dp).graphicsLayer {
+                    alpha = if (slimSelected) 0f else 1f - progress().coerceIn(0f, 1f)
+                })
+                Icon(tab.selectedIcon, null, tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer {
+                    alpha = if (slimSelected) 1f else progress().coerceIn(0f, 1f)
+                })
                 if (badge > 0) Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-9).dp).size(18.dp).clip(CircleShape)
                         .background(ring).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error),

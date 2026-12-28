@@ -16,11 +16,15 @@ HTTPS is enforced by default through `network_security_config.xml` (`cleartextTr
 
 Voice search uses Android's system speech-recognition service. Depending on the device and configured provider, recognition may process audio on-device or remotely. DUO Tube does not record or store voice audio. Microphone permission is requested when the user invokes voice search.
 
-## Permissions, Vault, and updates
+## YouTube account connection (optional)
+
+Connecting a Google/YouTube account happens inside a hardened on-device Android `WebView` (`https://accounts.google.com/` / `https://m.youtube.com/`). Session cookies stay inside Android's local `CookieManager`; DUO Tube never sees, reads, or stores account passwords or OAuth client secrets. When account recommendations or channel subscriptions are enabled, DUO Tube derives short-lived `SAPISIDHASH` authorization headers in memory and sends authenticated `youtubei/v1` requests strictly to `https://www.youtube.com`. You can inspect your signed-in status, toggle between your Account Feed and the On-Device feed at any time, or tap **Disconnect** to clear Google/YouTube authentication cookies immediately.
+
+## Permissions, Vault, backups, and updates
 
 Permissions are requested for relevant features and user actions. Media/gallery access is used for the related media features. `FileProvider` paths are narrowed to user media folders and an isolated update cache directory; private internal storage, databases, DataStore, and Vault files are never exposed.
 
-Vault PINs are hashed with pure-JVM PBKDF2-HMAC-SHA256 (with transparent migration from legacy hashes), protected by persistent exponential lockout backoff, optional biometric unlock, background auto-lock, and `FLAG_SECURE` screenshot/recents blocking.
+Vault PINs are hashed with pure-JVM PBKDF2-HMAC-SHA256 (with transparent migration from legacy hashes), protected by persistent exponential lockout backoff, optional biometric unlock, background auto-lock, and `FLAG_SECURE` screenshot/recents blocking. When optional Vault file encryption is enabled, vaulted files up to 24 MB are encrypted at rest using hardware-backed Android Keystore AES-256-GCM (`.duovlt`), and any temporary decrypted playback files are deleted from app cache when the Vault locks. Settings and library metadata exports can also be saved as password-encrypted `.duobak` archives (PBKDF2 + AES-256-GCM) or switched back to unencrypted JSON if chosen by the user.
 
 If an in-app update APK is downloaded from official GitHub Releases (`REQUEST_INSTALL_PACKAGES`), redirects are validated to remain on HTTPS GitHub release hosts, downloads are size-bounded, optional SHA-256 checksums are verified, and the APK signing certificate must match the installed app before launching the system installer.
 
@@ -36,7 +40,7 @@ WebView file/content access is explicitly disabled, `intent:` URIs are sanitized
 
 - Review app permissions on your device.
 - Avoid entering passwords or sensitive information into websites opened inside the app unless you trust the site.
-- Do not share private URLs, media, logs, or credentials in public issue reports.
+- Do not share private URLs, media, logs, `.duobak` backup passwords, or credentials in public issue reports.
 - Use media features only where you have authorization and where the source's terms and applicable laws permit.
 
 For vulnerability reports, see [SECURITY.md](SECURITY.md). For project code and build details, see [README.md](README.md).

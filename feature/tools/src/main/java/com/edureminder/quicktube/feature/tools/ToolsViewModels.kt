@@ -44,9 +44,11 @@ class RecycleBinViewModel(private val library: LibraryRepository) : ViewModel() 
 private typealias PinHash = com.edureminder.quicktube.core.common.PinHash
 
 class VaultViewModel(
+    private val app: Application,
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val player: PlayerController,
+    private val vaultCipher: com.edureminder.quicktube.core.data.VaultFileCipher? = null,
 ) : ViewModel() {
     val items = library.downloads.map { l -> l.filter { it.inVault && it.status == DownloadStatus.COMPLETED } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -122,14 +124,50 @@ class VaultViewModel(
         settings.update { it.copy(vaultBiometricEnabled = enabled) }
     }
 
-    fun lock() { _unlocked.value = false }
+    fun setVaultEncryption(enabled: Boolean) = viewModelScope.launch {
+        settings.update { it.copy(vaultEncryptFiles = enabled) }
+    }
+
+    fun isEncrypted(task: DownloadTask): Boolean =
+        task.filePath.endsWith(".duovlt") || vaultCipher?.isEncryptedFile(File(task.filePath)) == true
+
+    fun clearTempPlayback() {
+        runCatching { File(app.cacheDir, "vault_play").deleteRecursively() }
+    }
+
+    fun lock() {
+        _unlocked.value = false
+        clearTempPlayback()
+    }
+
     fun unlockItems(ids: List<Long>) = viewModelScope.launch { library.setVault(ids, false) }
     fun delete(ids: List<Long>) = viewModelScope.launch { library.moveToTrash(ids) }
     fun play(task: DownloadTask) {
-        val list = items.value.filter { it.type == task.type }
-        player.play(list.map {
-            PlayItem("dl:${it.id}", File(it.filePath).toURI().toString(), it.title, it.sourceHost.orEmpty(), it.thumbnail, it.type == ContentType.VIDEO)
-        }, list.indexOf(task).coerceAtLeast(0))
+        viewModelScope.launch {
+            val list = items.value.filter { it.type == task.type }
+            val resolved = withContext(Dispatchers.IO) {
+                val tmpDir = File(app.cacheDir, "vault_play").apply { mkdirs() }
+                list.map { item ->
+                    val src = File(item.filePath)
+                    val playFile = if (vaultCipher?.isEncryptedFile(src) == true) {
+                        val plainName = src.name.removeSuffix(".duovlt").ifBlank { "media_${item.id}" }
+                        val dst = File(tmpDir, "${item.id}_$plainName")
+                        if (dst.exists() || vaultCipher.decryptInto(src, dst)) dst else src
+                    } else {
+                        src
+                    }
+                    PlayItem(
+                        "dl:${item.id}",
+                        playFile.toURI().toString(),
+                        item.title,
+                        item.sourceHost.orEmpty(),
+                        item.thumbnail,
+                        item.type == ContentType.VIDEO,
+                    )
+                }
+            }
+            player.play(resolved, list.indexOf(task).coerceAtLeast(0))
+        }
     }
 }
 
@@ -153,6 +191,9 @@ class StatusSaverViewModel(
     /** Folder URIs WhatsApp (and WhatsApp Business) keep statuses in on Android 11+. */
     val initialTreeUri: Uri = Uri.parse(
         "content://com.android.externalstorage.documents/document/primary%3AAndroid%2Fmedia%2Fcom.whatsapp%2FWhatsApp%2FMedia%2F.Statuses",
+    )
+    val businessTreeUri: Uri = Uri.parse(
+        "content://com.android.externalstorage.documents/document/primary%3AAndroid%2Fmedia%2Fcom.whatsapp.w4b%2FWhatsApp%20Business%2FMedia%2F.Statuses",
     )
 
     fun refresh() = viewModelScope.launch {

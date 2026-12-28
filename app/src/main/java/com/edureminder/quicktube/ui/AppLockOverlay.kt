@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.edureminder.quicktube.core.common.PinHash
 import com.edureminder.quicktube.core.data.SettingsRepository
+import com.edureminder.quicktube.core.designsystem.QtGlassBackdrop
 import com.edureminder.quicktube.core.model.AppSettings
 import com.edureminder.quicktube.feature.tools.PinPad
 import kotlinx.coroutines.launch
@@ -71,8 +72,9 @@ fun AppLockOverlay(
         }
     } else null
 
+    QtGlassBackdrop {
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),
+        Modifier.fillMaxSize().statusBarsPadding(),
     ) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -119,6 +121,7 @@ fun AppLockOverlay(
                 },
             )
         }
+    }
     }
 }
 

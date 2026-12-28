@@ -14,7 +14,8 @@ internal actual val platformDataModule: org.koin.core.module.Module = module {
             partsDir = DesktopDirs.parts,
             vaultRoot = File(DesktopDirs.data, "vault"),
             scanFiles = {},
-        ) { get<SettingsRepository>().current().downloadDir }
+            downloadDir = { get<SettingsRepository>().current().downloadDir },
+        )
     }
     single<BrowserRepository> {
         val prefs = Preferences.userRoot().node("com/edureminder/quicktube/sites")
@@ -29,6 +30,14 @@ internal actual val platformDataModule: org.koin.core.module.Module = module {
             override val library = MutableStateFlow<GalleryLibrary?>(GalleryLibrary(emptyList(), complete = true))
             override fun load(force: Boolean) = Unit
             override suspend fun mediaIdFor(path: String): Long? = null
+        }
+    }
+    single<YouTubeCookieStore> {
+        object : YouTubeCookieStore {
+            override fun youtubeCookies(): String? = null
+            override fun preferredUserAgent(): String =
+                com.edureminder.quicktube.core.extractor.YouTubeInnerTubeClient.DEFAULT_WEB_UA
+            override fun clearAuthCookies() = Unit
         }
     }
 }

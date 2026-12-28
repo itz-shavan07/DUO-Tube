@@ -18,6 +18,6 @@ class BulkProblemTest {
         assertEquals(BulkStatus.FAILED, BulkDownloader.problem("Live streams can't be downloaded until they end.").first)
         assertEquals("No connection: try again", BulkDownloader.problem("Unable to resolve host \"www.youtube.com\"").second)
         assertEquals(BulkStatus.FAILED, BulkDownloader.problem(null).first)
-        assertEquals(BulkStatus.FAILED, BulkDownloader.problem("No video found. Try opening the page in the QuickTube browser and play the video.").first)
+        assertEquals(BulkStatus.FAILED, BulkDownloader.problem("No video found. Try opening the page in the DUO Tube browser and play the video.").first)
     }
 }

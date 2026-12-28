@@ -22,6 +22,8 @@ internal class LibraryRepositoryImpl(
     private val scanFiles: (List<String>) -> Unit,
     /** Where files taken out of the vault go back to (the download folder setting). */
     private val downloadDir: suspend () -> String,
+    private val shouldEncryptVault: suspend () -> Boolean = { false },
+    private val vaultCipher: VaultFileCipher? = null,
 ) : LibraryRepository {
     override val downloads = dao.observeAll().map { list -> list.map { it.asModel() } }
     override val trash = dao.observeTrash().map { list -> list.map { it.asModel() } }
@@ -85,10 +87,34 @@ internal class LibraryRepositoryImpl(
      */
     override suspend fun setVault(ids: List<Long>, inVault: Boolean) = withContext(Dispatchers.IO) {
         val target = if (inVault) vaultDir() else File(downloadDir()).apply { mkdirs() }
+        val encryptNew = inVault && shouldEncryptVault()
         ids.forEach { id ->
             val e = dao.get(id) ?: return@forEach
             val src = File(e.filePath)
-            val moved = if (src.exists() && src.parentFile != target) moveInto(src, target) else src
+            val moved: File? = when {
+                !src.exists() -> src
+                inVault && encryptNew && vaultCipher != null && !vaultCipher.isEncryptedFile(src) -> {
+                    val encDest = freeDest(target, "${src.name}.duovlt")
+                    if (vaultCipher.encryptInto(src, encDest)) {
+                        moveSidecars(src, encDest, encDest.name.removeSuffix(".duovlt").substringBeforeLast('.'))
+                        src.delete()
+                        encDest
+                    } else if (src.parentFile != target) {
+                        moveInto(src, target)
+                    } else src
+                }
+                !inVault && vaultCipher?.isEncryptedFile(src) == true -> {
+                    val plainName = src.name.removeSuffix(".duovlt").ifBlank { src.name }
+                    val decDest = freeDest(target, plainName)
+                    if (vaultCipher.decryptInto(src, decDest)) {
+                        moveSidecars(src, decDest, decDest.nameWithoutExtension)
+                        src.delete()
+                        decDest
+                    } else null
+                }
+                src.parentFile != target -> moveInto(src, target)
+                else -> src
+            }
             if (moved == null) return@forEach // couldn't move it: leave it where it is, as it was
             dao.update(e.copy(inVault = inVault, filePath = moved.absolutePath))
             // The phone's media index forgets the old place and learns the new one (none for the private vault).
@@ -98,11 +124,30 @@ internal class LibraryRepositoryImpl(
 
     private fun vaultDir() = vaultRoot.apply { mkdirs() }
 
+    private fun freeDest(dir: File, fileName: String): File {
+        dir.mkdirs()
+        var dest = File(dir, fileName)
+        val stem = fileName.substringBeforeLast('.', fileName)
+        val ext = fileName.substringAfterLast('.', "")
+        var n = 1
+        while (dest.exists()) {
+            dest = File(dir, if (ext.isEmpty()) "$stem ($n)" else "$stem ($n).$ext")
+            n++
+        }
+        return dest
+    }
+
+    private fun moveSidecars(src: File, dest: File, destStem: String) {
+        val srcStem = src.name.removeSuffix(".duovlt").substringBeforeLast('.')
+        val captions = com.edureminder.quicktube.core.common.SubtitleSidecars.find(src)
+        captions.forEach { (_, f) ->
+            move(f, File(dest.parentFile, destStem + f.name.removePrefix(srcStem)))
+        }
+    }
+
     /** Moves [src] and its caption files into [dir] under a free name; null when it couldn't be moved. */
     private fun moveInto(src: File, dir: File): File? {
-        var dest = File(dir, src.name)
-        var n = 1
-        while (dest.exists()) dest = File(dir, "${src.nameWithoutExtension} ($n).${src.extension}").also { n++ }
+        val dest = freeDest(dir, src.name)
         val captions = com.edureminder.quicktube.core.common.SubtitleSidecars.find(src)
         if (!move(src, dest)) return null
         captions.forEach { (_, f) -> move(f, File(dir, dest.nameWithoutExtension + f.name.removePrefix(src.nameWithoutExtension))) }

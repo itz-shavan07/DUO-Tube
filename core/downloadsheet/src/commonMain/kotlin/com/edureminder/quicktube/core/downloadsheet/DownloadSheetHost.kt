@@ -201,7 +201,7 @@ fun DownloadSheetHost(
                             if (ui.report.isNotEmpty()) TechDetails(ui.report)
                             val page = ui.pageUrl
                             if (onOpenInBrowser != null && page != null && !ui.isLive) PillButton(
-                                "Open in QuickTube browser", { controller.dismiss(); onOpenInBrowser(page) },
+                                "Open in DUO Tube browser", { controller.dismiss(); onOpenInBrowser(page) },
                                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                             )
                         }
