@@ -31,8 +31,6 @@ android {
                 storePassword = secret("RELEASE_KEYSTORE_PASSWORD")
                 keyAlias = secret("RELEASE_KEY_ALIAS")
                 keyPassword = secret("RELEASE_KEY_PASSWORD")
-                // v2 alone is enough for Android 7+, but some phones' own installers (vivo, others) read the old v1 JAR
-                // signature in META-INF and refuse the APK as "missing the developer certificate" without it.
                 enableV1Signing = true
                 enableV2Signing = true
             }
@@ -41,13 +39,10 @@ android {
 
     defaultConfig {
         applicationId = "com.savan5685k.duo"
-        // CI sets these from the release run (see .github/workflows/release.yml); local builds are "dev".
         versionCode = (project.findProperty("appVersionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("appVersionName") as String?) ?: "${project.property("appVersionBase")}.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Phones only (the bundled Python is per-ABI); keeps the APK small.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
-        // Optional Connected Services config (empty by default; set via local.properties or CI env vars).
         val escape: (String?) -> String = { v -> "\"" + (v.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")) + "\"" }
         buildConfigField("String", "SPOTIFY_CLIENT_ID", escape(secret("SPOTIFY_CLIENT_ID")))
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", escape(secret("SPOTIFY_REDIRECT_URI")?.takeIf { it.isNotBlank() } ?: "duotube://callback/spotify"))
@@ -56,14 +51,10 @@ android {
 
     buildTypes {
         release {
-            // R8: shrink + optimise (much faster cold start and smaller APK).
-            optimization {
-                enable = true
-            }
+            optimization { enable = true }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
-        // Release code signed with the debug key, for testing real performance on a device.
         create("qa") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("qaDebug")
@@ -73,8 +64,6 @@ android {
     }
     buildFeatures { buildConfig = true }
 
-    // One APK per CPU type (each ~35% smaller: the bundled Python runtime is per-ABI), plus a universal one.
-    // The universal APK is included for convenient manual installation.
     splits {
         abi {
             isEnable = true
@@ -86,15 +75,14 @@ android {
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES")
-        // yt-dlp's Python runtime is unpacked from native libs at first launch.
         jniLibs.useLegacyPackaging = true
-        // FFmpeg's video decoders (nextlib-media3ext) are downloaded on demand, not shipped: see core:media VideoDecoderPack.
         jniLibs.excludes += listOf("libavcodec.so", "libavutil.so", "libswresample.so", "libswscale.so", "libmedia3ext.so")
             .map { "**/$it" }
     }
 }
 
 dependencies {
+    implementation(projects.chat.matrix)
     implementation(projects.core.model)
     implementation(projects.core.common)
     implementation(projects.core.designsystem)

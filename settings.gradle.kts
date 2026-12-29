@@ -31,6 +31,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":app")
 include(":desktopApp")
+include(":chat-matrix")
 
 include(":core:model")
 include(":core:common")
