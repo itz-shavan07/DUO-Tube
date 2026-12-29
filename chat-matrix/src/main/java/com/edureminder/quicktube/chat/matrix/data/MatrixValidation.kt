@@ -13,7 +13,7 @@ object MatrixValidation {
     private val ROOM_ID_REGEX = Regex("""^![^:\s]+:[^\s]+$""")
     private val ROOM_ALIAS_REGEX = Regex("""^#[^:\s]+:[^\s]+$""")
     private val SAFE_FILENAME_REGEX = Regex("""[^A-Za-z0-9._-]""")
-    private val DEVICE_ID_REGEX = Regex("""^[A-Za-z0-9._\-/=+]{1,128}$""")
+    private val DEVICE_ID_REGEX = Regex("""^[A-Za-z0-9._\-=+]{1,128}$""")
 
     /**
      * Validates a Matrix homeserver URL strictly over HTTPS, rejecting whitespace, control chars,
@@ -58,7 +58,8 @@ object MatrixValidation {
     }
 
     /** Validates a Matrix device ID before constructing REST API paths. */
-    fun isValidDeviceId(deviceId: String): Boolean = DEVICE_ID_REGEX.matches(deviceId)
+    fun isValidDeviceId(deviceId: String): Boolean =
+        DEVICE_ID_REGEX.matches(deviceId) && deviceId != "." && !deviceId.contains("..")
 
     /** Validates an attachment size against positive bounds and [maxBytes]. */
     fun validateAttachmentSize(sizeBytes: Long, maxBytes: Long = MAX_ATTACHMENT_BYTES) {
