@@ -24,6 +24,7 @@ import org.matrix.rustcomponents.sdk.MsgLikeKind
 import org.matrix.rustcomponents.sdk.TimelineListener
 import org.matrix.rustcomponents.sdk.TaskHandle
 import org.matrix.rustcomponents.sdk.messageEventContentFromMarkdown
+import org.matrix.rustcomponents.sdk.use
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -56,7 +57,12 @@ class MatrixConversation internal constructor(
     suspend fun send(text: String) {
         val trimmed = text.trim()
         require(trimmed.isNotEmpty()) { "Message cannot be empty." }
-        timeline.send(messageEventContentFromMarkdown(trimmed))
+        val content = messageEventContentFromMarkdown(trimmed)
+        try {
+            timeline.send(content)
+        } finally {
+            runCatching { content.destroy() }
+        }
     }
 
     fun close() {
