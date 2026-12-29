@@ -21,6 +21,7 @@ import com.edureminder.quicktube.core.media.mediaModule
 import com.edureminder.quicktube.core.ytdlp.YtDlpExtractor
 import com.edureminder.quicktube.core.ytdlp.ytDlpModule
 import com.edureminder.quicktube.di.featureModules
+import com.edureminder.quicktube.chat.matrix.di.matrixModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,7 +37,7 @@ class QuickTubeApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         startKoin {
             androidContext(this@QuickTubeApplication)
-            modules(analyticsModule, dataModule, downloadModule, mediaModule, downloadSheetModule, ytDlpModule)
+            modules(analyticsModule, dataModule, downloadModule, mediaModule, downloadSheetModule, ytDlpModule, matrixModule)
             modules(featureModules)
         }
         get<DownloadManager>().start()

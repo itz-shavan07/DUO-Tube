@@ -7,7 +7,10 @@ android {
 }
 
 dependencies {
-    // Matrix SDK is intentionally not added in this bootstrap commit.
-    // See docs/MATRIX_INTEGRATION_AUDIT.md for the verified artifact/toolchain
-    // compatibility and native-size gate required before selecting a release.
+    implementation(libs.matrix.sdk.android)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.koin.bom))
+    implementation(libs.koin.android)
+    implementation(libs.koin.androidx.compose)
 }

@@ -1,67 +1,43 @@
-# DUO Tube — Matrix Integration Audit
+# DUO Tube — Matrix Integration
 
 **Branch:** feature/matrix-private-chat  
 **Base:** main  
-**Scope:** Hybrid UI, full Matrix feature target  
-**Status:** Bootstrap only; no Matrix network client is claimed as implemented.
+**UI strategy:** Hybrid — DUO navigation and theme, Matrix SDK-backed chat screens  
+**Matrix SDK:** org.matrix.rustcomponents:sdk-android:26.11.17
 
-## Existing project constraints
+## Implemented in this stage
 
-- Android application module: `:app`
-- Existing convention plugins: `quicktube.android.library` and `quicktube.android.library.compose`
-- Gradle version catalog: `gradle/libs.versions.toml`
-- Kotlin plugin version observed on main: `2.4.10`
-- AGP observed on main: `9.5.3`
-- Application namespace: `com.edureminder.quicktube`
-- Application ID: `com.savan5685k.duo`
-- Existing Application class: `QuickTubeApplication`
-- Existing main navigation: Compose Navigation in `AppNavHost`
-- Existing ABI filters: `arm64-v8a`, `armeabi-v7a`
+- Registered a dedicated `:chat-matrix` Android library module.
+- Added the official Matrix Rust SDK Android binding.
+- Integrated Matrix account sign-in with homeserver URL, Matrix ID/username and password.
+- Restores an existing session on launch of the Matrix screen.
+- Persists the SDK session payload encrypted with an AES-GCM key held by Android Keystore. The password is not stored.
+- Starts the Matrix SDK SyncService and loads joined rooms.
+- Opens room timelines, displays text events, and sends Markdown/plain-text messages through the SDK.
+- Enables SDK cross-signing and backup setup on newly created clients.
+- Adds a Private Chat entry to DUO Settings and a typed navigation destination.
+- Adds a four-tap classifier test suite and a window privacy helper from the earlier bootstrap.
 
-## Initial integration decision
+## SDK and compatibility
 
-A separate Android library module `:chat-matrix` is added using DUO's existing Compose library convention plugin. The app depends on the module, but no existing feature route, Application lifecycle, settings model, or manifest component is changed in this bootstrap commit.
+The integration pins SDK 26.11.17, matching the SDK release train used by the selected Element X fork around its current source snapshot. The latest SDK release at the time of this work is 2026.12.22 and publishes Kotlin stdlib 2.5.0; DUO is being aligned to Kotlin 2.4.21 to match the chosen 26.11.x line instead of taking a cross-major/minor toolchain jump.
 
-## Matrix SDK compatibility gate
+The SDK's Android artifact is a large native AAR. APK/AAB size, ABI packaging, R8, and Gradle compilation still require a clean Android build and device test; no successful build is claimed here.
 
-The official Android binding artifact is:
+## Security notes
 
-`org.matrix.rustcomponents:sdk-android`
+- Only HTTPS homeserver URLs are accepted.
+- Passwords are held only in UI memory for the sign-in request and cleared after success.
+- Access/refresh tokens are stored as an AES-GCM encrypted payload; the AES key is generated and retained by Android Keystore.
+- No Matrix tokens or passwords are written to logs.
+- The app does not implement a custom encryption layer for message contents; encryption is handled by the Matrix Rust SDK and depends on the room's encryption state.
+- A four-tap reset gesture must never delete the account or session without a separate authenticated and confirmed action.
+- Logout stops sync, signs out, closes SDK handles, clears encrypted session data, and removes the Matrix-specific local stores.
 
-Maven Central currently lists release `2026.12.22` (as checked on 2026-12-29). Its published metadata reports Kotlin standard library `2.5.0`, while DUO's current version catalog uses Kotlin `2.4.10`.
+## Not yet verified / next engineering gates
 
-Do not blindly add this artifact or upgrade Kotlin project-wide. First verify:
-1. Whether the selected SDK release is binary/source compatible with the project's Kotlin/AGP toolchain.
-2. Whether its Gradle metadata resolves safely alongside DUO's dependency graph.
-3. Which native ABIs are packaged in the AAR and whether both DUO ABIs are present.
-4. Actual AAR download size, merged native library size, APK/AAB delta and R8 behavior.
-5. Exact public Kotlin API surface for login, session restoration, sync, rooms, timelines, crypto, verification and media.
-
-A previous published SDK AAR listing was approximately 100 MB. Treat this as a material app-size risk, not as an exact size claim for every release.
-
-## Features that require separate validation
-
-- Matrix E2EE and device verification must use SDK-supported crypto APIs.
-- Push notifications require homeserver/push-gateway configuration; an Android notification class alone does not provide Matrix push delivery.
-- MatrixRTC/Element Call requires a separate compatibility and infrastructure audit, including WebRTC, signaling and TURN. Do not claim calls complete from the base SDK dependency alone.
-- The 4-tap gesture must only request an authenticated, confirmed reset. It must never directly delete data.
-- Matrix reset must be scoped to a dedicated Matrix-owned storage directory and session store.
-- `FLAG_SECURE` protects the chat Activity window only; it is not protection against external cameras.
-
-## Bootstrap implementation
-
-- Added `:chat-matrix` to settings.
-- Added the app's project dependency on `:chat-matrix`.
-- Added a Compose Android library module using the existing DUO convention plugin.
-- Added a pure Kotlin gesture classifier with tests.
-- Added a dedicated Activity window privacy helper.
-- Did not add a Matrix SDK artifact pending the compatibility and size gate.
-- Did not modify YouTube, downloads, browser, status saver, player, settings UI, or the Application class.
-
-## Required next steps
-
-1. Run the project's Gradle wrapper on a clean checkout of this branch.
-2. Fix any module bootstrap issues without unrelated dependency upgrades.
-3. Inspect SDK source/examples for the exact selected release.
-4. Prototype SDK resolution and ABI/size impact in this isolated module.
-5. Only then implement the real Matrix client/session/repository layer.
+1. Run `./gradlew :chat-matrix:test :app:assembleDebug` on a clean checkout.
+2. Resolve any Kotlin/AGP/SDK metadata or native ABI incompatibilities found by Gradle.
+3. Test login, session restoration, encrypted and unencrypted rooms, timeline pagination, send queue retries and logout on a real Matrix homeserver.
+4. Add full device verification, recovery-key flows, media attachments, reactions, threads, push notifications and MatrixRTC/Element Call.
+5. Evaluate AGPL-3.0 and any Element commercial-license requirements before distributing copied Element X source or a derivative.

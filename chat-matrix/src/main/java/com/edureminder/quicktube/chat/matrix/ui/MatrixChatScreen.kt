@@ -1,0 +1,294 @@
+package com.edureminder.quicktube.chat.matrix.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import com.edureminder.quicktube.chat.matrix.data.MatrixAccount
+import com.edureminder.quicktube.chat.matrix.data.MatrixClientRepository
+import com.edureminder.quicktube.chat.matrix.data.MatrixConversation
+import com.edureminder.quicktube.chat.matrix.data.MatrixMessage
+import com.edureminder.quicktube.chat.matrix.data.MatrixRoomSummary
+
+@Composable
+fun MatrixChatScreen(onBack: () -> Unit) {
+    val repository: MatrixClientRepository = koinInject()
+    val scope = rememberCoroutineScope()
+
+    var homeserver by remember { mutableStateOf("https://matrix.org") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf<MatrixAccount?>(null) }
+    var rooms by remember { mutableStateOf<List<MatrixRoomSummary>>(emptyList()) }
+    var conversation by remember { mutableStateOf<MatrixConversation?>(null) }
+    var messages by remember { mutableStateOf<List<MatrixMessage>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        busy = true
+        try {
+            account = repository.restoreSession()
+            if (account != null) rooms = repository.rooms()
+        } catch (failure: Exception) {
+            error = failure.message ?: "Could not restore the Matrix session."
+        } finally {
+            busy = false
+        }
+    }
+
+    LaunchedEffect(conversation) {
+        messages = emptyList()
+        conversation?.messages?.collect { messages = it }
+    }
+
+    DisposableEffect(conversation) {
+        onDispose { conversation?.close() }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = {
+                if (conversation != null) {
+                    conversation = null
+                    draft = ""
+                } else onBack()
+            }) { Text("Back") }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    conversation?.let { "Conversation" } ?: "Private Chat",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    account?.userId ?: "Matrix · End-to-end encrypted messaging",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (account != null && conversation == null) {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            error = null
+                            try { rooms = repository.rooms() }
+                            catch (failure: Exception) { error = failure.message ?: "Could not load rooms." }
+                            finally { busy = false }
+                        }
+                    },
+                ) { Text("Refresh") }
+            }
+        }
+
+        if (error != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(
+                    error.orEmpty(),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+        }
+
+        when {
+            busy && account == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Connecting to Matrix…")
+            }
+            account == null -> {
+                Text("Connect your Matrix account", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Use an existing Matrix account. Your password is only used for sign-in; DUO stores the returned session encrypted with Android Keystore.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = homeserver,
+                    onValueChange = { homeserver = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Homeserver URL") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Matrix ID or username") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                Button(
+                    enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            error = null
+                            try {
+                                account = repository.login(homeserver, username, password)
+                                password = ""
+                                rooms = repository.rooms()
+                            } catch (failure: Exception) {
+                                error = failure.message ?: "Matrix sign-in failed."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (busy) "Signing in…" else "Sign in") }
+            }
+            conversation == null -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Your rooms", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                error = null
+                                try { repository.logout(); account = null; rooms = emptyList() }
+                                catch (failure: Exception) { error = failure.message ?: "Sign out failed." }
+                                finally { busy = false }
+                            }
+                        },
+                    ) { Text("Sign out") }
+                }
+                if (rooms.isEmpty()) {
+                    Text(
+                        if (busy) "Syncing rooms…" else "No rooms are available yet. Pull Refresh after your homeserver finishes syncing.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(rooms, key = { it.id }) { room ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                                    scope.launch {
+                                        busy = true
+                                        error = null
+                                        try { conversation = repository.openRoom(room.id) }
+                                        catch (failure: Exception) { error = failure.message ?: "Could not open this room." }
+                                        finally { busy = false }
+                                    }
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(room.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        if (room.encrypted) "End-to-end encrypted" else "Not encrypted",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(messages) { message ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (message.isOwn) Arrangement.End else Arrangement.Start,
+                        ) {
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (message.isOwn) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ),
+                            ) {
+                                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                    Text(message.sender, style = MaterialTheme.typography.labelSmall)
+                                    Text(message.body, style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Message") },
+                        maxLines = 4,
+                    )
+                    Button(
+                        enabled = draft.isNotBlank() && !busy,
+                        onClick = {
+                            val textToSend = draft
+                            scope.launch {
+                                busy = true
+                                error = null
+                                try {
+                                    conversation?.send(textToSend)
+                                    draft = ""
+                                } catch (failure: Exception) {
+                                    error = failure.message ?: "Message could not be sent."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                    ) { Text("Send") }
+                }
+            }
+        }
+    }
+}

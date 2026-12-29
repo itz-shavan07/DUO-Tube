@@ -59,6 +59,7 @@ class SettingsActions(
     val largeFiles: () -> Unit,
     val region: () -> Unit,
     val about: () -> Unit,
+    val matrixChat: () -> Unit = {},
 )
 
 private val Blue = Color(0xFF4C8DFF)
@@ -153,6 +154,18 @@ fun SettingsScreen(actions: SettingsActions) {
                 SwitchRow("Recommended on home", "Show videos picked for you (or trending) on the Download tab", s.showTrending, QtIcons.TrendingUp) { v ->
                     vm.update { it.copy(showTrending = v) }
                 }
+            }
+        }
+        item { GroupLabel("Private messaging") }
+        item {
+            QtCard {
+                NavRow(
+                    QtIcons.Lock,
+                    "Private Chat (Matrix)",
+                    "End-to-end encrypted messaging and rooms",
+                    tint = Purple,
+                    onClick = actions.matrixChat,
+                )
             }
         }
         item { GroupLabel("Media & tools") }
