@@ -98,16 +98,16 @@ import kotlinx.coroutines.flow.map
 import org.koin.compose.koinInject
 
 private val tabs = listOf(
-    NavTab(HomeRoute, "Download", QtIcons.Download, QtIcons.Download),
+    NavTab(HomeRoute, "Home", QtIcons.Home, QtIcons.HomeFilled),
     NavTab(HomeRoute, "YouTube", BrandIcons.YouTube, BrandIcons.YouTube),
     NavTab(HomeRoute, "Music", QtIcons.MusicNote, QtIcons.MusicNote),
-    NavTab(StatusSaverRoute, "Status", QtIcons.Downloading, QtIcons.Downloading),
     NavTab(LibraryRoute, "Play", QtIcons.PlayCircleOutline, QtIcons.PlayCircle),
     NavTab(SettingsRoute, "Settings", QtIcons.Settings, QtIcons.SettingsFilled),
 )
+private val libraryTabIndex = tabs.indexOfFirst { it.route is LibraryRoute }.coerceAtLeast(0)
 
 @Composable
-fun AppNavHost(nav: NavHostController) {
+fun AppNavHost(nav: NavHostController, onReplayTutorial: () -> Unit = {}) {
     val router = koinInject<UrlRouter>()
     val context = androidx.compose.ui.platform.LocalContext.current
     val library = koinInject<LibraryRepository>()
@@ -186,7 +186,7 @@ fun AppNavHost(nav: NavHostController) {
     Row(Modifier.fillMaxSize()) {
     if (rail) com.edureminder.quicktube.core.ui.QtNavRail(
         tabs.map { com.edureminder.quicktube.core.ui.QtNavItem(it.label, it.icon, it.selectedIcon) }, selectedTab.coerceAtLeast(0), { selectTab(it) },
-        badges = mapOf(4 to activeCount), expanded = widthClass == com.edureminder.quicktube.core.ui.WidthClass.EXPANDED,
+        badges = mapOf(libraryTabIndex to activeCount), expanded = widthClass == com.edureminder.quicktube.core.ui.WidthClass.EXPANDED,
     )
     Box(Modifier.weight(1f).fillMaxHeight()) {
         // Tab screens draw behind the floating bar (and see their content through the gaps around it);
@@ -246,6 +246,8 @@ fun AppNavHost(nav: NavHostController) {
                         openLocalPlaylist = { id -> nav.navigate(LocalPlaylistRoute(id)) },
                         openYouTubeAccount = { nav.navigate(YouTubeAccountRoute) },
                         openSpotifyAccount = { nav.navigate(SpotifyAccountRoute) },
+                        openMatrixChat = { nav.navigate(MatrixChatRoute) },
+                        openTutorial = onReplayTutorial,
                         openSettings = {
                             nav.navigate(SettingsRoute) {
                                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -292,6 +294,7 @@ fun AppNavHost(nav: NavHostController) {
                         region = { nav.navigate(LanguageRoute) },
                         about = { nav.navigate(AboutRoute) },
                         matrixChat = { nav.navigate(MatrixChatRoute) },
+                        replayTutorial = onReplayTutorial,
                     ),
                 )
             }
@@ -442,7 +445,7 @@ fun AppNavHost(nav: NavHostController) {
                 })
             }
             if (onTab && !barHidden.value && !rail) {
-                FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(4 to activeCount))
+                FloatingNavBar(tabs, selectedTab, onSelect = { selectTab(it) }, badges = mapOf(libraryTabIndex to activeCount))
             } else if (miniVisible) Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
     }

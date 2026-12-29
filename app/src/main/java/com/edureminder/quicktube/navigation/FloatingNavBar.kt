@@ -59,10 +59,10 @@ import kotlin.math.roundToInt
 data class NavTab(val route: Any, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 /** How much wider the selected slot is than the others (1 + this, in slot weights). */
-private const val Grow = 1.25f
+private const val Grow = 0.85f
 
 /**
- * Floating dock: a dark capsule in both themes with icon-only tabs; the selected tab grows into a gradient pill that
+ * Floating dock: a frosted capsule with icon-only tabs; the selected tab grows into a gradient pill that
  * shows its icon and label side by side. Each tab has its own 0..1 "expanded" spring, so on a tap the old tab shrinks
  * while the new one grows and the pill glides between them; it moves before navigation finishes.
  *
@@ -86,7 +86,7 @@ fun FloatingNavBar(
     LaunchedEffect(selected) { if (selected >= 0) current = selected }
     val expand = remember(tabs.size) { List(tabs.size) { i -> Animatable(if (i == current) 1f else 0f) } }
     LaunchedEffect(current, isSlim, reducedMotion) {
-        val spec = spring<Float>(dampingRatio = 0.72f, stiffness = 460f)
+        val spec = spring<Float>(dampingRatio = 0.78f, stiffness = 460f)
         expand.forEachIndexed { i, a ->
             val target = if (i == current && !isSlim) 1f else 0f
             launch {
@@ -107,23 +107,23 @@ fun FloatingNavBar(
     } else if (ex.isDark) {
         Brush.verticalGradient(
             listOf(
-                Color(0xFF232936).copy(alpha = (0.78f / glassBoost).coerceIn(0.58f, 0.88f)),
-                Color(0xFF141820).copy(alpha = (0.88f / glassBoost).coerceIn(0.72f, 0.94f)),
+                Color(0xFF232936).copy(alpha = (0.82f / glassBoost).coerceIn(0.62f, 0.90f)),
+                Color(0xFF141820).copy(alpha = (0.90f / glassBoost).coerceIn(0.74f, 0.95f)),
             ),
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (0.88f / glassBoost).coerceIn(0.68f, 0.95f)),
-                cs.surfaceContainerLow.copy(alpha = (0.82f / glassBoost).coerceIn(0.66f, 0.92f)),
+                Color.White.copy(alpha = (0.92f / glassBoost).coerceIn(0.72f, 0.96f)),
+                cs.surfaceContainerLow.copy(alpha = (0.86f / glassBoost).coerceIn(0.70f, 0.94f)),
             ),
         )
     }
     val rim = if (ex.isDark) {
         Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = if (glassBoost > 1f) 0.36f else 0.24f),
-                ex.brandStart.copy(alpha = 0.20f),
+                Color.White.copy(alpha = if (glassBoost > 1f) 0.34f else 0.22f),
+                ex.brandStart.copy(alpha = 0.18f),
                 Color.White.copy(alpha = 0.06f),
             ),
         )
@@ -131,7 +131,7 @@ fun FloatingNavBar(
         Brush.linearGradient(
             listOf(
                 Color.White.copy(alpha = 0.96f),
-                ex.brandStart.copy(alpha = 0.24f),
+                ex.brandStart.copy(alpha = 0.20f),
                 Color.Black.copy(alpha = 0.08f),
             ),
         )
@@ -141,7 +141,12 @@ fun FloatingNavBar(
 
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(start = if (isSlim) 32.dp else 18.dp, end = if (isSlim) 32.dp else 18.dp, top = 6.dp, bottom = 10.dp),
+            .padding(
+                start = if (isSlim) 24.dp else 14.dp,
+                end = if (isSlim) 24.dp else 14.dp,
+                top = 6.dp,
+                bottom = 10.dp,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Layout(
@@ -150,7 +155,7 @@ fun FloatingNavBar(
                     Slot(
                         tab = tab,
                         badge = badges[i] ?: 0,
-                        ring = if (i == current) Color.White else ringColor,
+                        ring = if (i == current) ex.brandStart else ringColor,
                         progress = { expand[i].value },
                         selected = i == current,
                         slimSelected = isSlim && i == current,
@@ -165,17 +170,17 @@ fun FloatingNavBar(
             modifier = Modifier
                 .widthIn(max = if (isSlim) 390.dp else 440.dp)
                 .fillMaxWidth()
-                .height(if (isSlim) 56.dp else 66.dp)
+                .height(if (isSlim) 56.dp else 64.dp)
                 .shadow(
-                    elevation = 24.dp,
+                    elevation = 20.dp,
                     shape = shape,
-                    ambientColor = ex.brandStart.copy(alpha = if (ex.isDark) 0.28f else 0.16f),
-                    spotColor = Color.Black.copy(alpha = if (ex.isDark) 0.72f else 0.22f),
+                    ambientColor = ex.brandStart.copy(alpha = if (ex.isDark) 0.24f else 0.14f),
+                    spotColor = Color.Black.copy(alpha = if (ex.isDark) 0.65f else 0.20f),
                 )
                 .clip(shape)
                 .background(dockBrush, shape)
                 .border(1.dp, rim, shape)
-                .padding(if (isSlim) 5.dp else 6.dp)
+                .padding(5.dp)
                 .drawBehind {
                     slotEdges(size.width, expand, edges)
                     var sum = 0f; var l = 0f; var r = 0f
@@ -193,7 +198,7 @@ fun FloatingNavBar(
                     if (sum < 0.001f) return@drawBehind
                     l /= sum; r /= sum
                     val radius = CornerRadius(size.height / 2)
-                    for ((spread, a) in listOf(5.dp to 0.10f, 2.5.dp to 0.16f)) {
+                    for ((spread, a) in listOf(4.dp to 0.09f, 2.dp to 0.14f)) {
                         val h = spread.toPx()
                         drawRoundRect(
                             ex.brandEnd.copy(alpha = a), topLeft = Offset(l - h, -h),
@@ -205,7 +210,7 @@ fun FloatingNavBar(
                         topLeft = Offset(l, 0f), size = Size(r - l, size.height), cornerRadius = radius,
                     )
                     drawRoundRect(
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent), endY = size.height * 0.55f),
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), endY = size.height * 0.55f),
                         topLeft = Offset(l, 0f), size = Size(r - l, size.height), cornerRadius = radius,
                     )
                 },
@@ -238,43 +243,70 @@ private fun Slot(
     slimSelected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val muted = if (LocalQtExtras.current.isDark) Color.White.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val cs = MaterialTheme.colorScheme
+    val muted = if (LocalQtExtras.current.isDark) Color.White.copy(alpha = 0.66f) else cs.onSurfaceVariant
+    val onPill = cs.onPrimary
     val motionScale = qtMotionScale()
     val iconPop = remember { Animatable(1f) }
     LaunchedEffect(selected, motionScale) {
         if (selected && motionScale > 0f) {
-            iconPop.snapTo(0.88f)
-            iconPop.animateTo(1f + 0.08f * motionScale, QtMotion.snappy)
+            iconPop.snapTo(0.90f)
+            iconPop.animateTo(1f + 0.06f * motionScale, QtMotion.snappy)
             iconPop.animateTo(1f, QtMotion.press)
         }
     }
     Layout(
         content = {
-            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                Icon(tab.icon, null, tint = muted, modifier = Modifier.size(21.dp).graphicsLayer {
-                    alpha = if (slimSelected) 0f else 1f - progress().coerceIn(0f, 1f)
-                })
-                Icon(tab.selectedIcon, null, tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer {
-                    alpha = if (slimSelected) 1f else progress().coerceIn(0f, 1f)
-                    scaleX = iconPop.value
-                    scaleY = iconPop.value
-                })
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    tab.icon,
+                    null,
+                    tint = muted,
+                    modifier = Modifier.size(22.dp).graphicsLayer {
+                        alpha = if (slimSelected) 0f else 1f - progress().coerceIn(0f, 1f)
+                    },
+                )
+                Icon(
+                    tab.selectedIcon,
+                    null,
+                    tint = onPill,
+                    modifier = Modifier.size(22.dp).graphicsLayer {
+                        alpha = if (slimSelected) 1f else progress().coerceIn(0f, 1f)
+                        scaleX = iconPop.value
+                        scaleY = iconPop.value
+                    },
+                )
                 if (badge > 0) Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-9).dp).size(18.dp).clip(CircleShape)
-                        .background(ring).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error),
+                    Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-5).dp).size(16.dp).clip(CircleShape)
+                        .background(ring).padding(1.5.dp).clip(CircleShape).background(cs.error),
                     contentAlignment = Alignment.Center,
-                ) { Text(if (badge > 9) "9+" else "$badge", color = Color.White, fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold) }
+                ) {
+                    Text(
+                        if (badge > 9) "9+" else "$badge",
+                        color = Color.White,
+                        fontSize = 8.5.sp,
+                        lineHeight = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             Text(
-                tab.label, color = Color.White, maxLines = 1, softWrap = false,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, lineHeight = 14.sp, letterSpacing = 0.1.sp),
+                tab.label,
+                color = onPill,
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                    letterSpacing = 0.1.sp,
+                ),
                 fontWeight = FontWeight.Bold,
             )
         },
         modifier = Modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(50))
-            .pressable(scaleDown = 0.9f, role = Role.Tab, onClick = onClick)
+            .pressable(scaleDown = 0.92f, role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = tab.label
                 role = Role.Tab
@@ -284,8 +316,8 @@ private fun Slot(
         val icon = iconM.measure(Constraints())
         val label = labelM.measure(Constraints())
         val e = progress().coerceIn(0f, 1f)
-        val gap = 4.dp.roundToPx()
-        // The icon+label group stays centred while the label slides in beside the icon.
+        val gap = 6.dp.roundToPx()
+        // Keep the icon+label group optically centered inside the expanding pill.
         val groupW = icon.width + e * (gap + label.width)
         val x = ((c.maxWidth - groupW) / 2f).roundToInt()
         layout(c.maxWidth, c.maxHeight) {

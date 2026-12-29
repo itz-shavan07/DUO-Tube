@@ -28,14 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.airbnb.lottie.compose.LottieAnimation
-import com.airbnb.lottie.compose.LottieCompositionSpec
-import com.airbnb.lottie.compose.rememberLottieComposition
-import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.edureminder.quicktube.core.playerui.PipState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,14 +82,12 @@ class MainActivity : ComponentActivity() {
                 return@setContent
             }
 
-            var showWelcome by remember { mutableStateOf(false) }
+            var showTutorial by rememberSaveable { mutableStateOf(false) }
+            val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
             LaunchedEffect(Unit) {
                 val current = settings.current()
                 if (!current.onboarded && savedInstanceState == null) {
-                    showWelcome = true
-                    delay(700)
-                    showWelcome = false
-                    settings.update { it.copy(onboarded = true) }
+                    showTutorial = true
                 }
             }
             val nav = rememberNavController()
@@ -149,12 +143,26 @@ class MainActivity : ComponentActivity() {
                 // Back on the first screen: leave like the home button would. Handled here (registered before the
                 // screens' own handlers, so it only runs when none of them does), Android has no back gesture left to
                 // animate with its shrinking "back to home" card.
-                androidx.activity.compose.BackHandler { moveTaskToBack(true) }
+                androidx.activity.compose.BackHandler {
+                    if (showTutorial && !mustShowLock) {
+                        showTutorial = false
+                        coroutineScope.launch { settings.update { it.copy(onboarded = true) } }
+                    } else {
+                        moveTaskToBack(true)
+                    }
+                }
                 Box(Modifier.fillMaxSize()) {
                     if (unlockedOnceThisSession) {
-                        AppNavHost(nav)
+                        AppNavHost(nav, onReplayTutorial = { showTutorial = true })
                     }
-                    if (showWelcome && !mustShowLock) WelcomeScreen()
+                    if (showTutorial && !mustShowLock) {
+                        com.edureminder.quicktube.ui.OnboardingScreen(
+                            onFinish = {
+                                showTutorial = false
+                                coroutineScope.launch { settings.update { it.copy(onboarded = true) } }
+                            },
+                        )
+                    }
                     if (mustShowLock) {
                         com.edureminder.quicktube.ui.AppLockOverlay(
                             settings = s,
@@ -234,21 +242,5 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SHOW_SHEET = "show_sheet"
         const val EXTRA_BULK = "bulk_links"
-    }
-}
-
-@Composable
-private fun WelcomeScreen() {
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(com.edureminder.quicktube.R.raw.resso))
-            val progress by animateLottieCompositionAsState(composition, iterations = 1)
-            LottieAnimation(composition = composition, progress = { progress }, modifier = Modifier.size(160.dp))
-            Text("Welcome to DUO Tube", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 20.dp))
-            Text("Your media, with privacy in mind", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-        }
     }
 }

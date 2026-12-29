@@ -29,8 +29,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +56,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -92,6 +98,19 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private val SendIcon: ImageVector by lazy {
+    ImageVector.Builder("Send", 24.dp, 24.dp, 960f, 960f)
+        .addGroup(translationY = 960f)
+        .addPath(
+            PathParser()
+                .parsePathString("M120-160v-640l760 320-760 320Zm80-120 474-200-474-200v140l240 60-240 60v140Zm0 0v-400 400Z")
+                .toNodes(),
+            fill = SolidColor(Color.Black),
+        )
+        .clearGroup()
+        .build()
+}
+
 @Composable
 fun MatrixChatScreen(
     onBack: () -> Unit,
@@ -115,6 +134,7 @@ fun MatrixChatScreen(
     var rooms by remember { mutableStateOf<List<MatrixRoomSummary>>(emptyList()) }
     var roomSearch by remember { mutableStateOf("") }
     var joinRoomInput by remember { mutableStateOf("") }
+    var showJoinDialog by remember { mutableStateOf(false) }
     var showAccountDevices by remember { mutableStateOf(false) }
 
     var conversation by remember { mutableStateOf<MatrixConversation?>(null) }
@@ -281,61 +301,90 @@ fun MatrixChatScreen(
 
                 account == null -> {
                     Column(
-                        Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
                     ) {
                         QtTopBar("Private Chat", onBack, subtitle = "Matrix · End-to-end encrypted")
-                        if (error != null) ErrorBanner(error.orEmpty()) { error = null }
-                        GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.ELEVATED) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("Connect your Matrix account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "Your password is only sent once over HTTPS to sign in and is never stored. Your session is encrypted with Android Keystore.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                OutlinedTextField(
-                                    value = homeserver,
-                                    onValueChange = { homeserver = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Homeserver URL (HTTPS)") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                )
-                                OutlinedTextField(
-                                    value = username,
-                                    onValueChange = { username = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Matrix ID or username") },
-                                    singleLine = true,
-                                )
-                                OutlinedTextField(
-                                    value = password,
-                                    onValueChange = { password = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Password") },
-                                    singleLine = true,
-                                    visualTransformation = PasswordVisualTransformation(),
-                                )
-                                Button(
-                                    enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
-                                    onClick = {
-                                        val pw = password
-                                        password = ""
-                                        scope.launch {
-                                            busy = true; error = null
-                                            try {
-                                                account = repository.login(homeserver, username, pw)
-                                                rooms = repository.rooms()
-                                            } catch (failure: Exception) {
-                                                error = MatrixValidation.sanitizeErrorMessage(failure.message, "Matrix sign-in failed.")
-                                            } finally {
-                                                busy = false
-                                            }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            if (error != null) ErrorBanner(error.orEmpty()) { error = null }
+                            GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.ELEVATED) {
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        IconTile(QtIcons.Shield, tint = MaterialTheme.colorScheme.primary, size = 44.dp)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                "Connect your Matrix account",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                "Session keys stay encrypted with Android Keystore.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text(if (busy) "Signing in…" else "Sign in") }
+                                    }
+                                    Text(
+                                        "Your password is only sent once over HTTPS to sign in and is never stored on disk.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OutlinedTextField(
+                                        value = homeserver,
+                                        onValueChange = { homeserver = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Homeserver URL (HTTPS)") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                    )
+                                    OutlinedTextField(
+                                        value = username,
+                                        onValueChange = { username = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Matrix ID or username") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                    )
+                                    OutlinedTextField(
+                                        value = password,
+                                        onValueChange = { password = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Password") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        visualTransformation = PasswordVisualTransformation(),
+                                    )
+                                    Button(
+                                        enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
+                                        onClick = {
+                                            val pw = password
+                                            password = ""
+                                            scope.launch {
+                                                busy = true; error = null
+                                                try {
+                                                    account = repository.login(homeserver, username, pw)
+                                                    rooms = repository.rooms()
+                                                } catch (failure: Exception) {
+                                                    error = MatrixValidation.sanitizeErrorMessage(failure.message, "Matrix sign-in failed.")
+                                                } finally {
+                                                    busy = false
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                                        shape = RoundedCornerShape(25.dp),
+                                    ) { Text(if (busy) "Signing in…" else "Sign in") }
+                                }
                             }
                         }
                     }
@@ -367,20 +416,43 @@ fun MatrixChatScreen(
                             onBack = onBack,
                             subtitle = account?.userId,
                             actions = {
-                                QtIconButton(QtIcons.Refresh, "Refresh rooms", onClick = {
-                                    scope.launch {
-                                        busy = true; error = null
-                                        try { rooms = repository.rooms() }
-                                        catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not load rooms.") }
-                                        finally { busy = false }
-                                    }
-                                }, style = QtIconStyle.GLASS)
-                                QtIconButton(QtIcons.AccountCircle, "Account & Devices", onClick = { showAccountDevices = true }, style = QtIconStyle.GLASS)
+                                QtIconButton(
+                                    QtIcons.Add,
+                                    "Join room",
+                                    onClick = { showJoinDialog = true },
+                                    size = 42.dp,
+                                    iconSize = 21.dp,
+                                    style = QtIconStyle.TINTED,
+                                )
+                                QtIconButton(
+                                    QtIcons.Refresh,
+                                    "Refresh rooms",
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true; error = null
+                                            try { rooms = repository.rooms() }
+                                            catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not load rooms.") }
+                                            finally { busy = false }
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    size = 42.dp,
+                                    iconSize = 20.dp,
+                                    style = QtIconStyle.GLASS,
+                                )
+                                QtIconButton(
+                                    QtIcons.AccountCircle,
+                                    "Account & Devices",
+                                    onClick = { showAccountDevices = true },
+                                    size = 42.dp,
+                                    iconSize = 21.dp,
+                                    style = QtIconStyle.GLASS,
+                                )
                             },
                         )
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (error != null) item { ErrorBanner(error.orEmpty()) { error = null } }
@@ -390,65 +462,77 @@ fun MatrixChatScreen(
                                         Row(
                                             Modifier.fillMaxWidth().clickable { showAccountDevices = true }.padding(14.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            Icon(QtIcons.Shield, null, tint = MaterialTheme.colorScheme.primary)
+                                            IconTile(QtIcons.Shield, tint = MaterialTheme.colorScheme.primary, size = 40.dp)
                                             Column(Modifier.weight(1f)) {
                                                 Text("Incoming device verification", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                                 Text("Tap to review and compare security codes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Icon(QtIcons.ChevronRight, null)
+                                            Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                         }
                                     }
                                 }
                             }
-                            item {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedTextField(
-                                        value = joinRoomInput,
-                                        onValueChange = { joinRoomInput = it },
-                                        modifier = Modifier.weight(1f),
-                                        label = { Text("Join room ID or alias") },
-                                        placeholder = { Text("#room:matrix.org") },
-                                        singleLine = true,
-                                    )
-                                    Button(
-                                        enabled = !busy && joinRoomInput.isNotBlank(),
-                                        onClick = {
-                                            scope.launch {
-                                                busy = true; error = null
-                                                try {
-                                                    val joined = repository.joinRoom(joinRoomInput)
-                                                    rooms = (rooms.filterNot { it.id == joined.id } + joined).sortedBy { it.name.lowercase() }
-                                                    joinRoomInput = ""
-                                                } catch (f: Exception) {
-                                                    error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not join room.")
-                                                } finally { busy = false }
-                                            }
-                                        },
-                                    ) { Text("Join") }
-                                }
-                            }
-                            if (rooms.size > 3) {
+                            if (rooms.isNotEmpty()) {
                                 item {
                                     OutlinedTextField(
                                         value = roomSearch,
                                         onValueChange = { roomSearch = it },
                                         modifier = Modifier.fillMaxWidth(),
-                                        placeholder = { Text("Filter rooms") },
+                                        placeholder = { Text("Search encrypted rooms") },
+                                        leadingIcon = { Icon(QtIcons.Search, null, modifier = Modifier.size(20.dp)) },
+                                        trailingIcon = if (roomSearch.isNotEmpty()) {
+                                            {
+                                                QtIconButton(
+                                                    QtIcons.Close,
+                                                    "Clear search",
+                                                    onClick = { roomSearch = "" },
+                                                    size = 36.dp,
+                                                    iconSize = 18.dp,
+                                                    style = QtIconStyle.PLAIN,
+                                                )
+                                            }
+                                        } else null,
                                         singleLine = true,
+                                        shape = RoundedCornerShape(28.dp),
                                     )
                                 }
                             }
                             if (filteredRooms.isEmpty()) {
                                 item {
                                     GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.SUBTLE) {
-                                        Text(
-                                            if (busy) "Syncing rooms…" else if (rooms.isEmpty()) "No joined rooms yet. Join a room by ID/alias above or tap Refresh." else "No rooms match your filter.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(18.dp),
-                                        )
+                                        Column(
+                                            Modifier.fillMaxWidth().padding(22.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            IconTile(QtIcons.Lock, tint = MaterialTheme.colorScheme.primary, size = 48.dp)
+                                            Text(
+                                                when {
+                                                    busy -> "Syncing your encrypted rooms…"
+                                                    rooms.isEmpty() -> "No rooms yet"
+                                                    else -> "No matching rooms"
+                                                },
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                when {
+                                                    busy -> "This usually takes a moment."
+                                                    rooms.isEmpty() -> "Join a room by ID or alias to start an encrypted conversation."
+                                                    else -> "Try clearing your search or refreshing."
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (!busy && rooms.isEmpty()) {
+                                                Button(
+                                                    onClick = { showJoinDialog = true },
+                                                    shape = RoundedCornerShape(24.dp),
+                                                ) { Text("Join a room") }
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -465,14 +549,25 @@ fun MatrixChatScreen(
                                         intensity = QtGlassIntensity.REGULAR,
                                     ) {
                                         Row(
-                                            Modifier.fillMaxWidth().padding(14.dp),
+                                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            IconTile(if (room.encrypted) QtIcons.Lock else QtIcons.Public, tint = if (room.encrypted) Color(0xFF2FCB7A) else MaterialTheme.colorScheme.primary, size = 42.dp)
+                                            IconTile(
+                                                if (room.encrypted) QtIcons.Lock else QtIcons.Public,
+                                                tint = if (room.encrypted) Color(0xFF2FCB7A) else MaterialTheme.colorScheme.primary,
+                                                size = 44.dp,
+                                            )
                                             Column(Modifier.weight(1f)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Text(room.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                                    Text(
+                                                        room.name,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
                                                     if (room.hasActiveCall) Badge("Call", color = Color(0xFF2FCB7A))
                                                 }
                                                 Text(
@@ -484,12 +579,59 @@ fun MatrixChatScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
-                                            Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+
+                    if (showJoinDialog) {
+                        AlertDialog(
+                            onDismissRequest = { if (!busy) showJoinDialog = false },
+                            title = { Text("Join room") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        "Enter a Matrix room ID or alias to join.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OutlinedTextField(
+                                        value = joinRoomInput,
+                                        onValueChange = { joinRoomInput = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("Room ID or alias") },
+                                        placeholder = { Text("#room:matrix.org") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    enabled = !busy && joinRoomInput.isNotBlank(),
+                                    onClick = {
+                                        val target = joinRoomInput.trim()
+                                        scope.launch {
+                                            busy = true; error = null
+                                            try {
+                                                val joined = repository.joinRoom(target)
+                                                rooms = (rooms.filterNot { it.id == joined.id } + joined).sortedBy { it.name.lowercase() }
+                                                joinRoomInput = ""
+                                                showJoinDialog = false
+                                            } catch (f: Exception) {
+                                                error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not join room.")
+                                            } finally { busy = false }
+                                        }
+                                    },
+                                ) { Text(if (busy) "Joining…" else "Join") }
+                            },
+                            dismissButton = {
+                                TextButton(enabled = !busy, onClick = { showJoinDialog = false }) { Text("Cancel") }
+                            },
+                        )
                     }
                 }
 
@@ -616,31 +758,32 @@ fun MatrixChatScreen(
                         replyTarget?.let { target ->
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Replying to ${target.senderDisplayName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                     Text(target.body.ifBlank { target.media?.filename ?: "Attachment" }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                QtIconButton(QtIcons.Close, "Cancel reply", onClick = { replyTarget = null }, size = 32.dp, iconSize = 16.dp)
+                                QtIconButton(QtIcons.Close, "Cancel reply", onClick = { replyTarget = null }, size = 40.dp, iconSize = 18.dp, style = QtIconStyle.PLAIN)
                             }
                         }
 
-                        // Composer
+                        // Android-friendly bottom-aligned composer with circular Send icon button
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             QtIconButton(
                                 QtIcons.Add,
                                 "Attach media or file",
                                 onClick = { attachmentPicker.launch("*/*") },
                                 style = QtIconStyle.GLASS,
-                                size = 42.dp,
+                                size = 48.dp,
+                                iconSize = 22.dp,
                             )
                             OutlinedTextField(
                                 value = draft,
@@ -648,10 +791,13 @@ fun MatrixChatScreen(
                                 modifier = Modifier.weight(1f),
                                 placeholder = { Text(if (inThread) "Reply in thread…" else "Message") },
                                 maxLines = 4,
-                                shape = RoundedCornerShape(24.dp),
+                                shape = RoundedCornerShape(26.dp),
                             )
-                            Button(
-                                enabled = draft.isNotBlank() && uploadProgress == null,
+                            val canSend = draft.isNotBlank() && uploadProgress == null
+                            QtIconButton(
+                                icon = SendIcon,
+                                contentDescription = "Send message",
+                                enabled = canSend,
                                 onClick = {
                                     val text = draft
                                     val replyId = replyTarget?.eventId
@@ -665,7 +811,11 @@ fun MatrixChatScreen(
                                         }
                                     }
                                 },
-                            ) { Text("Send") }
+                                size = 48.dp,
+                                iconSize = 22.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = if (canSend) QtIconStyle.FILLED else QtIconStyle.GLASS,
+                            )
                         }
                     }
                 }
@@ -768,19 +918,25 @@ private fun MessageBubble(
         message.isOwn -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
+    val bubbleShape = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        bottomStart = if (message.isOwn) 18.dp else 6.dp,
+        bottomEnd = if (message.isOwn) 6.dp else 18.dp,
+    )
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (message.isOwn) Alignment.End else Alignment.Start,
     ) {
         Box(
             Modifier.widthIn(max = 310.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(bubbleShape)
                 .background(bg)
                 .combinedClickable(
                     onClick = {},
                     onLongClick = { if (!message.isRedacted && !message.isUndecryptable) onLongPress() },
                 )
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 13.dp, vertical = 9.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!message.isOwn) {
@@ -804,7 +960,7 @@ private fun MessageBubble(
                 }
                 Row(
                     modifier = Modifier.align(Alignment.End),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (message.isEdited) {
@@ -814,10 +970,17 @@ private fun MessageBubble(
                     if (ts.isNotEmpty()) {
                         Text(ts, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    when (message.sendStatus) {
-                        MatrixSendStatus.SENDING -> Text("Sending…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        MatrixSendStatus.FAILED -> Text("Failed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                        MatrixSendStatus.SENT -> Unit
+                    if (message.isOwn) {
+                        when (message.sendStatus) {
+                            MatrixSendStatus.SENDING -> Text("Sending…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            MatrixSendStatus.FAILED -> Text("Failed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            MatrixSendStatus.SENT -> Icon(
+                                QtIcons.Check,
+                                contentDescription = "Sent",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
                     }
                 }
             }

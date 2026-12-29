@@ -29,14 +29,18 @@ fun GroupLabel(text: String) {
     Text(
         text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 28.dp, top = 22.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp),
     )
 }
 
+/** Divider aligned with row text: 16dp card inner pad + 40dp icon tile + 14dp gap = 70dp. */
 @Composable
-fun RowDivider() = HorizontalDivider(Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+fun RowDivider() = HorizontalDivider(
+    Modifier.padding(start = 70.dp, end = 16.dp),
+    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+)
 
 /** Settings row: coloured icon tile, title, optional summary and trailing value + chevron. */
 @Composable
@@ -52,32 +56,42 @@ fun NavRow(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).pressable(scaleDown = 0.985f, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) IconTile(icon, tint = tint, size = 38.dp)
+        if (icon != null) IconTile(icon, tint = tint, size = 40.dp)
         Column(Modifier.weight(1f).padding(start = if (icon != null) 14.dp else 4.dp, end = 8.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
-        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
+        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 6.dp))
         Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
-fun SwitchRow(title: String, summary: String?, checked: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    title: String,
+    summary: String?,
+    checked: Boolean,
+    icon: ImageVector? = null,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).pressable(scaleDown = 0.985f, onClick = { onChange(!checked) })
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) IconTile(icon, size = 38.dp)
-        Column(Modifier.weight(1f).padding(start = if (icon != null) 16.dp else 4.dp, end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        if (icon != null) IconTile(icon, tint = tint, size = 40.dp)
+        Column(Modifier.weight(1f).padding(start = if (icon != null) 14.dp else 4.dp, end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(
             checked, onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, uncheckedBorderColor = Color.Transparent,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                uncheckedBorderColor = Color.Transparent,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
         )
     }
 }

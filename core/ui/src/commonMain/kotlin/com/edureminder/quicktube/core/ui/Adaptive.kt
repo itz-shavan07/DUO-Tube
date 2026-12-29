@@ -150,12 +150,19 @@ fun QtNavRail(
 
 @Composable
 private fun BadgedIcon(icon: ImageVector, tint: Color, badge: Int) {
-    Box {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
         if (badge > 0) Box(
-            Modifier.align(Alignment.TopEnd).padding(start = 14.dp).size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error),
+            Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error),
             contentAlignment = Alignment.Center,
-        ) { Text(if (badge > 9) "9+" else "$badge", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+        ) {
+            Text(
+                if (badge > 9) "9+" else "$badge",
+                color = Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+        }
     }
 }
 
