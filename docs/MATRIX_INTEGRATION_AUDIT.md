@@ -16,6 +16,8 @@
 - Opens room timelines, displays text events, and sends Markdown/plain-text messages through the SDK.
 - Adds generic file attachments through the SDK send queue, with a system file picker, streamed copy to app cache, upload completion handling, and temporary-file cleanup. The current UI caps selected attachments at 100 MB.
 - Enables SDK cross-signing and backup setup on newly created clients.
+- Adds SDK-backed recovery-key creation, recovery-state display, and key-based restore controls. Recovery keys are shown in the UI but are not persisted by DUO.
+- Adds SDK session verification controller integration with incoming-request acceptance, SAS display, explicit user confirmation, and cancellation controls.
 - Adds a Private Chat entry to DUO Settings and a typed navigation destination.
 - Adds a four-tap classifier test suite and a window privacy helper from the earlier bootstrap.
 
