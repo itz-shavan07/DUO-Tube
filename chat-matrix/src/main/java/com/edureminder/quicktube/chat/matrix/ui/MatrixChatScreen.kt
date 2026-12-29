@@ -44,6 +44,7 @@ import com.edureminder.quicktube.chat.matrix.data.MatrixClientRepository
 import com.edureminder.quicktube.chat.matrix.data.MatrixConversation
 import com.edureminder.quicktube.chat.matrix.data.MatrixMessage
 import com.edureminder.quicktube.chat.matrix.data.MatrixRoomSummary
+import com.edureminder.quicktube.chat.matrix.data.MatrixVerificationStatus
 
 @Composable
 fun MatrixChatScreen(onBack: () -> Unit) {
@@ -62,6 +63,7 @@ fun MatrixChatScreen(onBack: () -> Unit) {
     var recoveryKey by remember { mutableStateOf<String?>(null) }
     var recoveryInput by remember { mutableStateOf("") }
     var recoveryStateLabel by remember { mutableStateOf("Unknown") }
+    var verificationStatus by remember { mutableStateOf(MatrixVerificationStatus()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -111,6 +113,10 @@ fun MatrixChatScreen(onBack: () -> Unit) {
         } finally {
             busy = false
         }
+    }
+
+    LaunchedEffect(Unit) {
+        repository.verificationStatus.collect { verificationStatus = it }
     }
 
     LaunchedEffect(account) {
@@ -256,6 +262,81 @@ fun MatrixChatScreen(onBack: () -> Unit) {
                             }
                         },
                     ) { Text("Sign out") }
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Device verification", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            verificationStatus.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        verificationStatus.sasDisplay?.let { sas ->
+                            Text(
+                                "Compare this code on both devices. Approve only if every symbol or number matches.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            SelectionContainer {
+                                Text(sas, style = MaterialTheme.typography.titleMedium)
+                            }
+                            Button(
+                                enabled = !busy,
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        error = null
+                                        try { repository.approveVerification() }
+                                        catch (failure: Exception) { error = failure.message ?: "Could not approve verification." }
+                                        finally { busy = false }
+                                    }
+                                },
+                            ) { Text("Confirm codes match") }
+                        }
+                        if (verificationStatus.senderId != null) {
+                            TextButton(
+                                enabled = !busy,
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        error = null
+                                        try { repository.acceptIncomingVerification() }
+                                        catch (failure: Exception) { error = failure.message ?: "Could not accept verification." }
+                                        finally { busy = false }
+                                    }
+                                },
+                            ) { Text("Accept incoming request") }
+                        }
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = null
+                                    try { repository.startDeviceVerification() }
+                                    catch (failure: Exception) { error = failure.message ?: "Could not start device verification." }
+                                    finally { busy = false }
+                                }
+                            },
+                        ) { Text("Verify another device") }
+                        TextButton(
+                            enabled = !busy && verificationStatus.message != "Not started",
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = null
+                                    try { repository.cancelVerification() }
+                                    catch (failure: Exception) { error = failure.message ?: "Could not cancel verification." }
+                                    finally { busy = false }
+                                }
+                            },
+                        ) { Text("Cancel verification") }
+                    }
                 }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
