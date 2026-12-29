@@ -13,6 +13,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
+import org.matrix.rustcomponents.sdk.EnableRecoveryProgress
+import org.matrix.rustcomponents.sdk.EnableRecoveryProgressListener
+import org.matrix.rustcomponents.sdk.RecoveryState
 import org.matrix.rustcomponents.sdk.AttachmentKind
 import org.matrix.rustcomponents.sdk.FileInfo
 import org.matrix.rustcomponents.sdk.UploadParameters
@@ -208,6 +211,32 @@ class MatrixClientRepository(context: Context) {
             runCatching { room.close() }
             throw error
         }
+    }
+
+    suspend fun recoveryState(): RecoveryState = withContext(Dispatchers.IO) {
+        requireNotNull(client) { "Connect a Matrix account first." }.encryption().recoveryState()
+    }
+
+    suspend fun enableRecovery(): String = withContext(Dispatchers.IO) {
+        val active = requireNotNull(client) { "Connect a Matrix account first." }
+        val progressListener = object : EnableRecoveryProgressListener {
+            override fun onUpdate(status: EnableRecoveryProgress) {
+                // The SDK owns backup progress and recovery-key generation.
+                // Never log or persist the returned recovery key.
+            }
+        }
+        active.encryption().enableRecovery(
+            waitForBackupsToUpload = true,
+            key = null,
+            progressListener = progressListener,
+        )
+    }
+
+    suspend fun recoverFromKey(recoveryKey: String) = withContext(Dispatchers.IO) {
+        require(recoveryKey.isNotBlank()) { "Enter your Matrix recovery key." }
+        requireNotNull(client) { "Connect a Matrix account first." }
+            .encryption()
+            .recover(recoveryKey.trim())
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
