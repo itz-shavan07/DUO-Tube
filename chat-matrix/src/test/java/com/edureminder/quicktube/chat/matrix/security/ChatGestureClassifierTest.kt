@@ -44,7 +44,7 @@ class ChatGestureClassifierTest {
         val classifier = ChatGestureClassifier()
         assertTrue(classifier.recordTap(100L))
         assertFalse(classifier.recordTap(120L))
-        assertEquals(ChatGesture.DAILY_UNLOCK, classifier.resolve(550L))
+        assertNull(classifier.resolve(550L))
     }
 
     @Test
