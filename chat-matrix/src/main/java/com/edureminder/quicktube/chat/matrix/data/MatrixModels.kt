@@ -126,7 +126,24 @@ sealed interface MatrixCallState {
     data class InfrastructureRequired(val roomId: String, val reason: String) : MatrixCallState
     data class IncomingCall(val roomId: String, val participants: List<String>) : MatrixCallState
     data class OutgoingCall(val roomId: String, val isVideo: Boolean) : MatrixCallState
-    data class ActiveCall(val roomId: String, val isVideo: Boolean, val participants: List<String>) : MatrixCallState
+    data class Connecting(
+        val roomId: String,
+        val roomTitle: String,
+        val isVideo: Boolean,
+    ) : MatrixCallState
+    data class ActiveCall(
+        val roomId: String,
+        val isVideo: Boolean,
+        val participants: List<String>,
+        val roomTitle: String = "",
+        val isMicMuted: Boolean = false,
+        val isCameraEnabled: Boolean = isVideo,
+        val isSpeakerOn: Boolean = isVideo,
+        val isFrontCamera: Boolean = true,
+        val isReconnecting: Boolean = false,
+        val startedAtMs: Long = 0L,
+    ) : MatrixCallState
+    data class Error(val roomId: String, val isVideo: Boolean, val message: String) : MatrixCallState
     data class Ended(val reason: String) : MatrixCallState
 }
 

@@ -1,5 +1,6 @@
 package com.edureminder.quicktube.chat.matrix.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -123,6 +124,10 @@ fun MatrixChatScreen(
 
     var verificationStatus by remember { mutableStateOf(MatrixVerificationStatus()) }
     var callState by remember { mutableStateOf<MatrixCallState>(MatrixCallState.Idle) }
+    var liveKitRoom by remember { mutableStateOf<io.livekit.android.room.Room?>(null) }
+    var localVideoTrack by remember { mutableStateOf<io.livekit.android.room.track.LocalVideoTrack?>(null) }
+    var remoteVideoTracks by remember { mutableStateOf<Map<String, io.livekit.android.room.track.VideoTrack>>(emptyMap()) }
+    var pendingCall by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -133,6 +138,51 @@ fun MatrixChatScreen(
     val downloadStates = remember { mutableStateMapOf<String, MatrixMediaDownloadState>() }
 
     val activeConversation = threadConversation ?: conversation
+
+    val callPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val req = pendingCall ?: return@rememberLauncherForActivityResult
+        pendingCall = null
+        val (targetRoomId, targetTitle, isVideo) = req
+        val micOk = grants[Manifest.permission.RECORD_AUDIO] == true || repository.rtcManager.hasMicrophonePermission()
+        val camOk = !isVideo || grants[Manifest.permission.CAMERA] == true || repository.rtcManager.hasCameraPermission()
+        if (micOk && camOk) {
+            if (callState is MatrixCallState.ActiveCall && (callState as MatrixCallState.ActiveCall).roomId == targetRoomId) {
+                repository.rtcManager.toggleCamera()
+            } else {
+                scope.launch {
+                    try {
+                        repository.prepareRoomCall(targetRoomId, roomTitle = targetTitle, isVideo = isVideo)
+                    } catch (f: Exception) {
+                        error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not start the call.")
+                    }
+                }
+            }
+        } else {
+            error = if (isVideo) "Allow microphone and camera permissions for video calls."
+            else "Allow microphone permission for voice calls."
+        }
+    }
+
+    fun launchRoomCall(roomId: String, roomTitle: String, isVideo: Boolean) {
+        val missing = buildList {
+            if (!repository.rtcManager.hasMicrophonePermission()) add(Manifest.permission.RECORD_AUDIO)
+            if (isVideo && !repository.rtcManager.hasCameraPermission()) add(Manifest.permission.CAMERA)
+        }
+        if (missing.isEmpty()) {
+            scope.launch {
+                try {
+                    repository.prepareRoomCall(roomId, roomTitle = roomTitle, isVideo = isVideo)
+                } catch (f: Exception) {
+                    error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not start the call.")
+                }
+            }
+        } else {
+            pendingCall = Triple(roomId, roomTitle, isVideo)
+            callPermissionLauncher.launch(missing.toTypedArray())
+        }
+    }
 
     val attachmentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -173,6 +223,15 @@ fun MatrixChatScreen(
     }
     LaunchedEffect(Unit) {
         repository.callState.collect { callState = it }
+    }
+    LaunchedEffect(Unit) {
+        repository.rtcManager.activeLiveKitRoom.collect { liveKitRoom = it }
+    }
+    LaunchedEffect(Unit) {
+        repository.rtcManager.localVideoTrack.collect { localVideoTrack = it }
+    }
+    LaunchedEffect(Unit) {
+        repository.rtcManager.remoteVideoTracks.collect { remoteVideoTracks = it }
     }
 
     LaunchedEffect(activeConversation) {
@@ -451,16 +510,37 @@ fun MatrixChatScreen(
                             actions = {
                                 if (!inThread) {
                                     QtIconButton(QtIcons.HeadsetMic, "Voice call", onClick = {
-                                        scope.launch { repository.prepareRoomCall(current.roomId, isVideo = false) }
+                                        launchRoomCall(current.roomId, current.roomName, isVideo = false)
                                     }, style = QtIconStyle.GLASS)
                                     QtIconButton(QtIcons.Videocam, "Video call", onClick = {
-                                        scope.launch { repository.prepareRoomCall(current.roomId, isVideo = true) }
+                                        launchRoomCall(current.roomId, current.roomName, isVideo = true)
                                     }, style = QtIconStyle.GLASS)
                                 }
                             },
                         )
 
                         if (error != null) ErrorBanner(error.orEmpty(), Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { error = null }
+
+                        val currentSummary = rooms.firstOrNull { it.id == current.roomId }
+                        if (!inThread && currentSummary?.hasActiveCall == true && callState is MatrixCallState.Idle) {
+                            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), intensity = QtGlassIntensity.REGULAR, tint = Color(0xFF2FCB7A)) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Active call in this room", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { launchRoomCall(current.roomId, current.roomName, isVideo = false) }) { Text("Voice") }
+                                    Button(onClick = { launchRoomCall(current.roomId, current.roomName, isVideo = true) }) { Text("Join") }
+                                }
+                            }
+                        }
+
+                        if (callState is MatrixCallState.Ended) {
+                            val ended = callState as MatrixCallState.Ended
+                            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), intensity = QtGlassIntensity.SUBTLE) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(ended.reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { repository.rtcManager.endOrDismissCall() }) { Text("Dismiss") }
+                                }
+                            }
+                        }
 
                         if (callState is MatrixCallState.InfrastructureRequired) {
                             val info = callState as MatrixCallState.InfrastructureRequired
@@ -589,6 +669,39 @@ fun MatrixChatScreen(
                         }
                     }
                 }
+            }
+
+            if (
+                callState is MatrixCallState.Connecting ||
+                callState is MatrixCallState.ActiveCall ||
+                callState is MatrixCallState.Error
+            ) {
+                MatrixCallOverlay(
+                    callState = callState,
+                    liveKitRoom = liveKitRoom,
+                    localVideoTrack = localVideoTrack,
+                    remoteVideoTracks = remoteVideoTracks,
+                    onToggleMic = { repository.rtcManager.toggleMic() },
+                    onToggleCamera = {
+                        val needsCam = (callState as? MatrixCallState.ActiveCall)?.isCameraEnabled == false &&
+                            !repository.rtcManager.hasCameraPermission()
+                        if (needsCam) {
+                            val active = callState as MatrixCallState.ActiveCall
+                            pendingCall = Triple(active.roomId, active.roomTitle, true)
+                            callPermissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                        } else {
+                            repository.rtcManager.toggleCamera()
+                        }
+                    },
+                    onSwitchCamera = { repository.rtcManager.switchCamera() },
+                    onToggleSpeaker = { repository.rtcManager.toggleSpeaker() },
+                    onEndCall = { repository.rtcManager.endOrDismissCall() },
+                    onRetry = { retryRoomId, retryVideo ->
+                        val retryTitle = rooms.firstOrNull { it.id == retryRoomId }?.name
+                            ?: conversation?.roomName.orEmpty()
+                        launchRoomCall(retryRoomId, retryTitle, retryVideo)
+                    },
+                )
             }
         }
     }

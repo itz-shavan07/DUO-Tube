@@ -6,3 +6,10 @@
 -keepclassmembers class * extends com.sun.jna.Structure { public *; }
 -dontwarn java.awt.**
 -dontwarn com.sun.jna.**
+
+# LiveKit Android / WebRTC consumer rules
+-keep class io.livekit.android.** { *; }
+-keep class livekit.org.webrtc.** { *; }
+-keep class org.webrtc.** { *; }
+-dontwarn io.livekit.android.**
+-dontwarn livekit.org.webrtc.**
