@@ -22,4 +22,10 @@ class CollapseGestureRoutingTest {
         assertFalse(collapseSwipeThresholdReached(-150f, 800f, 100f))
         assertTrue(collapseSwipeThresholdReached(200f, 1000f, 100f))
     }
+
+    @Test fun swipeUpThresholdRequiresUpwardMotion() {
+        assertFalse(swipeUpThresholdReached(-50f, 800f, 100f))
+        assertFalse(swipeUpThresholdReached(150f, 800f, 100f))
+        assertTrue(swipeUpThresholdReached(-150f, 800f, 100f))
+    }
 }

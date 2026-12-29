@@ -100,4 +100,15 @@ class MatrixValidationTest {
         assertFalse(MatrixValidation.isValidHttpsEndpoint("http://push.example.com/_matrix/push/v1/notify"))
         assertFalse(MatrixValidation.isValidHttpsEndpoint("https://u:p@push.example.com"))
     }
+
+    @Test
+    fun normalizesLoginAndInfersHomeserver() {
+        assertEquals("@alice:matrix.org", MatrixValidation.normalizeLoginUsername("  @alice:matrix.org  "))
+        assertEquals("https://chat.example.org", MatrixValidation.inferHomeserverFromMatrixId("@alice:chat.example.org"))
+        assertEquals(null, MatrixValidation.inferHomeserverFromMatrixId("alice"))
+        assertEquals("https://account.matrix.org/register", MatrixValidation.registrationUrlForHomeserver("https://matrix.org"))
+        assertEquals("https://app.element.io/#/register", MatrixValidation.registrationUrlForHomeserver("https://chat.example.org"))
+        assertTrue(MatrixValidation.friendlyLoginError("M_FORBIDDEN: Invalid username or password", "https://matrix.org").contains("account.matrix.org"))
+        assertTrue(MatrixValidation.friendlyLoginError("HTTP 429 too many requests").contains("wait", ignoreCase = true))
+    }
 }

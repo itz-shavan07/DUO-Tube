@@ -137,4 +137,49 @@ object MatrixValidation {
             !uri.host.isNullOrBlank() &&
             uri.rawUserInfo == null
     }
+
+    /** Trims a Matrix login username / ID safely (preserves valid localpart or `@user:server`). */
+    fun normalizeLoginUsername(raw: String): String =
+        raw.trim().replace(Regex("""\s+"""), "")
+
+    /** Infers `https://<domain>` when a user enters a full Matrix ID like `@alice:example.org`. */
+    fun inferHomeserverFromMatrixId(raw: String): String? {
+        val cleaned = normalizeLoginUsername(raw)
+        if (!cleaned.startsWith("@") || !cleaned.contains(":")) return null
+        val server = cleaned.substringAfter(":").trim().lowercase(Locale.ROOT)
+        if (server.isEmpty() || CONTROL_CHAR_REGEX.containsMatchIn(server) || server.contains('/')) return null
+        return runCatching { validateHomeserver("https://$server") }.getOrNull()
+    }
+
+    /** Returns the official account registration page for creating a new Matrix account. */
+    fun registrationUrlForHomeserver(homeserver: String): String {
+        val host = runCatching { URI(validateHomeserver(homeserver)).host?.lowercase(Locale.ROOT) }.getOrNull().orEmpty()
+        return if (host == "matrix.org" || host == "matrix-client.matrix.org") {
+            "https://account.matrix.org/register"
+        } else {
+            "https://app.element.io/#/register"
+        }
+    }
+
+    /** Converts technical Matrix login failures into clear, actionable guidance without leaking secrets. */
+    fun friendlyLoginError(raw: String?, homeserver: String = "https://matrix.org"): String {
+        val safe = sanitizeErrorMessage(raw, "Could not sign in. Please check your details and try again.")
+        val lower = safe.lowercase(Locale.ROOT)
+        val isMatrixOrg = homeserver.contains("matrix.org", ignoreCase = true)
+        return when {
+            "m_forbidden" in lower || "invalid username" in lower || "invalid password" in lower || "403" in lower ->
+                if (isMatrixOrg) {
+                    "Incorrect username/password. Note: If you created your matrix.org account with Google, Apple, or GitHub, set a password first on account.matrix.org."
+                } else {
+                    "Incorrect username or password. Double-check your Matrix ID and password."
+                }
+            "deactivated" in lower -> "This Matrix account has been deactivated."
+            "limit_exceeded" in lower || "429" in lower || "too many" in lower -> "Too many attempts. Please wait a minute and try again."
+            "unknown host" in lower || "unable to resolve" in lower || "timeout" in lower || "failed to connect" in lower ->
+                "Network error. Check your internet connection and homeserver URL."
+            "oauth" in lower || "sso" in lower ->
+                "This server requires browser (SSO/OAuth) sign-in. Open your account page or set a password if supported."
+            else -> safe
+        }
+    }
 }

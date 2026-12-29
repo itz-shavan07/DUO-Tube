@@ -13,7 +13,7 @@ object SecurityValidators {
         "release-assets.githubusercontent.com",
     )
     private val SAFE_HTTP_SCHEMES = setOf("http", "https")
-    private val TRUSTED_MEDIA_SCHEMES = setOf("http", "https", "content", "file", "asset")
+    private val TRUSTED_MEDIA_SCHEMES = setOf("http", "https", "content", "file", "asset", "qtaudio")
     private val UNTRUSTED_MEDIA_SCHEMES = setOf("http", "https")
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
 

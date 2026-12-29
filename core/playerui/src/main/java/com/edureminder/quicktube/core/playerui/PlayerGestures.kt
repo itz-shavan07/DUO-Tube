@@ -42,16 +42,21 @@ interface PlayerGestureHandler {
     fun onGestureEnd()
     val collapseEnabled: Boolean
     fun onCollapse()
+    val swipeUpEnabled: Boolean get() = false
+    fun onSwipeUp() {}
     fun onTransform(zoom: Float, pan: Offset, centroid: Offset)
 }
 
-private enum class Drag { NONE, VERTICAL, SEEK, TRANSFORM, COLLAPSE }
+private enum class Drag { NONE, VERTICAL, SEEK, TRANSFORM, COLLAPSE, SWIPE_UP }
 
 internal fun routeVerticalSwipeToCollapse(startX: Float, width: Float, deltaX: Float, deltaY: Float, enabled: Boolean): Boolean =
     enabled && width > 0f && abs(deltaY) > abs(deltaX) && startX in (width * 0.25f)..(width * 0.75f)
 
 internal fun collapseSwipeThresholdReached(totalY: Float, height: Float, minimumPx: Float): Boolean =
     totalY >= maxOf(minimumPx, height * 0.18f)
+
+internal fun swipeUpThresholdReached(totalY: Float, height: Float, minimumPx: Float): Boolean =
+    totalY <= -maxOf(minimumPx * 0.75f, height * 0.14f)
 
 /**
  * Taps (single, double by thirds, long-press hold) plus swipes and pinch in one place. Swipes only take over once the
@@ -103,12 +108,17 @@ fun Modifier.playerGestures(handler: PlayerGestureHandler): Modifier {
                                 mode = when {
                                     h.zoomed -> Drag.TRANSFORM
                                     abs(travel.x) > abs(travel.y) -> Drag.SEEK.also { h.onSeekStart() }
-                                    routeVerticalSwipeToCollapse(down.position.x, size.width.toFloat(), travel.x, travel.y, h.collapseEnabled) -> Drag.COLLAPSE
+                                    routeVerticalSwipeToCollapse(down.position.x, size.width.toFloat(), travel.x, travel.y, h.collapseEnabled && travel.y > 0f) -> Drag.COLLAPSE
+                                    routeVerticalSwipeToCollapse(down.position.x, size.width.toFloat(), travel.x, travel.y, h.swipeUpEnabled && travel.y < 0f) -> Drag.SWIPE_UP
                                     else -> Drag.VERTICAL.also { h.onVerticalStart(left) }
                                 }
                                 if (mode == Drag.COLLAPSE && collapseSwipeThresholdReached(travel.y, size.height.toFloat(), collapseThresholdPx)) {
                                     collapsed = true
                                     h.onCollapse()
+                                }
+                                if (mode == Drag.SWIPE_UP && swipeUpThresholdReached(travel.y, size.height.toFloat(), collapseThresholdPx)) {
+                                    collapsed = true
+                                    h.onSwipeUp()
                                 }
                                 change.consume()
                             }
@@ -130,6 +140,14 @@ fun Modifier.playerGestures(handler: PlayerGestureHandler): Modifier {
                             if (!collapsed && collapseSwipeThresholdReached(travel.y, size.height.toFloat(), collapseThresholdPx)) {
                                 collapsed = true
                                 h.onCollapse()
+                            }
+                            c.consume()
+                        }
+                        Drag.SWIPE_UP -> event.changes.firstOrNull { it.id == down.id }?.let { c ->
+                            travel += c.positionChange()
+                            if (!collapsed && swipeUpThresholdReached(travel.y, size.height.toFloat(), collapseThresholdPx)) {
+                                collapsed = true
+                                h.onSwipeUp()
                             }
                             c.consume()
                         }
