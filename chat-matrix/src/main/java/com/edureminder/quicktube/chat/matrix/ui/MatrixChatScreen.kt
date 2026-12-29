@@ -1,5 +1,7 @@
 package com.edureminder.quicktube.chat.matrix.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,9 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import java.io.File
 import com.edureminder.quicktube.chat.matrix.data.MatrixAccount
 import com.edureminder.quicktube.chat.matrix.data.MatrixClientRepository
 import com.edureminder.quicktube.chat.matrix.data.MatrixConversation
@@ -44,6 +48,7 @@ import com.edureminder.quicktube.chat.matrix.data.MatrixRoomSummary
 fun MatrixChatScreen(onBack: () -> Unit) {
     val repository: MatrixClientRepository = koinInject()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var homeserver by remember { mutableStateOf("https://matrix.org") }
     var username by remember { mutableStateOf("") }
@@ -55,6 +60,42 @@ fun MatrixChatScreen(onBack: () -> Unit) {
     var messages by remember { mutableStateOf<List<MatrixMessage>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val attachmentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                error = null
+                var temporaryFile: File? = null
+                try {
+                    val directory = File(context.cacheDir, "matrix-outgoing").apply { mkdirs() }
+                    val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "attachment")
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        .take(100)
+                        .ifBlank { "attachment" }
+                    temporaryFile = File(directory, "${System.currentTimeMillis()}-$safeName")
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: error("Could not read the selected file.")
+                    input.use { source ->
+                        temporaryFile!!.outputStream().use { destination -> source.copyTo(destination) }
+                    }
+                    val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    require(temporaryFile!!.length() > 0L) { "Selected file is empty." }
+                    require(temporaryFile!!.length() <= 100L * 1024L * 1024L) {
+                        "Files larger than 100 MB are not supported."
+                    }
+                    conversation?.sendFile(temporaryFile!!, mimeType)
+                } catch (failure: Exception) {
+                    error = failure.message ?: "Attachment could not be sent."
+                } finally {
+                    temporaryFile?.delete()
+                    busy = false
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         busy = true
@@ -269,6 +310,10 @@ fun MatrixChatScreen(onBack: () -> Unit) {
                         label = { Text("Message") },
                         maxLines = 4,
                     )
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { attachmentPicker.launch("*/*") },
+                    ) { Text("Attach") }
                     Button(
                         enabled = draft.isNotBlank() && !busy,
                         onClick = {
