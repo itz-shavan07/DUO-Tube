@@ -62,6 +62,7 @@ fun MatrixChatScreen(onBack: () -> Unit) {
     var messages by remember { mutableStateOf<List<MatrixMessage>>(emptyList()) }
     var recoveryKey by remember { mutableStateOf<String?>(null) }
     var recoveryInput by remember { mutableStateOf("") }
+    var joinRoomInput by remember { mutableStateOf("") }
     var recoveryStateLabel by remember { mutableStateOf("Unknown") }
     var verificationStatus by remember { mutableStateOf(MatrixVerificationStatus()) }
     var busy by remember { mutableStateOf(false) }
@@ -418,6 +419,38 @@ fun MatrixChatScreen(onBack: () -> Unit) {
                             },
                         ) { Text("Restore encryption keys") }
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = joinRoomInput,
+                        onValueChange = { joinRoomInput = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Room ID or alias") },
+                        singleLine = true,
+                    )
+                    Button(
+                        enabled = !busy && joinRoomInput.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                error = null
+                                try {
+                                    repository.joinRoom(joinRoomInput)?.let { joined ->
+                                        rooms = (rooms.filterNot { it.id == joined.id } + joined).sortedBy { it.name.lowercase() }
+                                        joinRoomInput = ""
+                                    }
+                                } catch (failure: Exception) {
+                                    error = failure.message ?: "Could not join this room."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                    ) { Text("Join") }
                 }
                 if (rooms.isEmpty()) {
                     Text(
