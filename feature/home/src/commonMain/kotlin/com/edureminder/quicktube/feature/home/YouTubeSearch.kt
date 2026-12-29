@@ -363,58 +363,107 @@ private fun SearchField(
 ) {
     val cs = MaterialTheme.colorScheme
     val requester = remember { FocusRequester() }
-    Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(50.dp)
-            .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED)
-            .pressable(scaleDown = 0.99f, role = null, onClick = { requester.requestFocus() })
-            .padding(start = 16.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(QtIcons.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            if (text.isEmpty()) Text("Search YouTube", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-            BasicTextField(
-                text, onText, singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
-                cursorBrush = SolidColor(cs.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { onFocus(it.isFocused) },
-            )
-        }
-        if (showClear) {
-            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.Close, "Clear", onClear, size = 36.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
-        } else {
-            Box(
-                Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .pressable(scaleDown = 0.88f, onClick = onNotifications),
-                contentAlignment = Alignment.Center,
+    Column(Modifier.fillMaxWidth()) {
+        // Dedicated Android-friendly top utility row so icons never crowd the search input.
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                com.edureminder.quicktube.core.designsystem.QtAnimatedBellIcon(
-                    triggerKey = bellPulse,
-                    tint = cs.onSurface,
-                    iconSize = 20.dp,
+                Icon(
+                    com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube,
+                    null,
+                    tint = Color(0xFFFF2442),
+                    modifier = Modifier.size(24.dp),
+                )
+                Text(
+                    "YouTube",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.PlaylistPlay, "Your playlists", onPlaylists, size = 34.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
-            com.edureminder.quicktube.core.designsystem.QtIconButton(QtIcons.History, "Watch history", onHistory, size = 34.dp, iconSize = 18.dp, style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN)
-            if (onYouTubeAccount != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Box(
-                    Modifier.padding(start = 2.dp).size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .pressable(scaleDown = 0.88f, onClick = onYouTubeAccount),
+                    Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .pressable(scaleDown = 0.88f, onClick = onNotifications),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (accountConnected && !accountAvatar.isNullOrBlank()) {
-                        com.edureminder.quicktube.core.ui.Avatar(accountAvatar, size = 30)
-                    } else {
-                        Icon(
-                            QtIcons.AccountCircle,
-                            contentDescription = if (accountConnected) accountName.ifBlank { "YouTube account" } else "Connect YouTube",
-                            tint = if (accountConnected) Color(0xFF2FCB7A) else cs.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
+                    com.edureminder.quicktube.core.designsystem.QtAnimatedBellIcon(
+                        triggerKey = bellPulse,
+                        tint = cs.onSurface,
+                        iconSize = 21.dp,
+                    )
+                }
+                com.edureminder.quicktube.core.designsystem.QtIconButton(
+                    icon = QtIcons.PlaylistPlay,
+                    contentDescription = "Your playlists",
+                    onClick = onPlaylists,
+                    size = 44.dp,
+                    iconSize = 21.dp,
+                    style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN,
+                )
+                com.edureminder.quicktube.core.designsystem.QtIconButton(
+                    icon = QtIcons.History,
+                    contentDescription = "Watch history",
+                    onClick = onHistory,
+                    size = 44.dp,
+                    iconSize = 21.dp,
+                    style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN,
+                )
+                if (onYouTubeAccount != null) {
+                    Box(
+                        Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .pressable(scaleDown = 0.88f, onClick = onYouTubeAccount),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (accountConnected && !accountAvatar.isNullOrBlank()) {
+                            com.edureminder.quicktube.core.ui.Avatar(accountAvatar, size = 28)
+                        } else {
+                            Icon(
+                                QtIcons.AccountCircle,
+                                contentDescription = if (accountConnected) accountName.ifBlank { "YouTube account" } else "Connect YouTube",
+                                tint = if (accountConnected) com.edureminder.quicktube.core.designsystem.QtColors.Success else cs.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
+            }
+        }
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(50.dp)
+                .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED)
+                .pressable(scaleDown = 0.99f, role = null, onClick = { requester.requestFocus() })
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(QtIcons.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                if (text.isEmpty()) Text("Search YouTube videos & shorts", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicTextField(
+                    text, onText, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
+                    cursorBrush = SolidColor(cs.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { onFocus(it.isFocused) },
+                )
+            }
+            if (showClear) {
+                com.edureminder.quicktube.core.designsystem.QtIconButton(
+                    QtIcons.Close,
+                    "Clear",
+                    onClear,
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN,
+                )
             }
         }
     }
@@ -426,18 +475,18 @@ private fun SuggestionList(items: List<String>, isRecent: Boolean, top: Dp, onPi
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = 24.dp + LocalBottomBarHeight.current)) {
         items(items, key = { it }) { s ->
             Row(
-                Modifier.fillMaxWidth().pressable(scaleDown = 0.99f, role = null, onClick = { onPick(s) }).padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().pressable(scaleDown = 0.99f, role = null, onClick = { onPick(s) }).padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(if (isRecent) QtIcons.History else QtIcons.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                Text(s, Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(s, Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge)
                 // Recent searches can be removed; suggestions can be copied into the field to refine them.
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).pressable(scaleDown = 0.85f, onClick = { if (isRecent) onForget(s) else onFill(s) }),
+                    Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).pressable(scaleDown = 0.85f, onClick = { if (isRecent) onForget(s) else onFill(s) }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(if (isRecent) QtIcons.Close else QtIcons.NorthWest, if (isRecent) "Remove" else "Fill in", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(if (isRecent) QtIcons.Close else QtIcons.NorthWest, if (isRecent) "Remove" else "Fill in", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -504,10 +553,10 @@ private fun ShortTile(item: MediaItem, onClick: () -> Unit, onDownload: () -> Un
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
             )
             Box(
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(RoundedCornerShape(17.dp)).background(Color.Black.copy(alpha = 0.45f))
-                    .pressable(scaleDown = 0.85f, onClick = onDownload),
+                Modifier.align(Alignment.TopEnd).padding(8.dp).size(40.dp).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.50f))
+                    .pressable(scaleDown = 0.88f, onClick = onDownload),
                 contentAlignment = Alignment.Center,
-            ) { Icon(QtIcons.Download, "Download", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) { Icon(QtIcons.Download, "Download", tint = Color.White, modifier = Modifier.size(19.dp)) }
         }
         if (item.viewCount >= 0) Text(
             "${Format.count(item.viewCount)} views", style = MaterialTheme.typography.bodySmall,

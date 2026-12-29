@@ -207,7 +207,7 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         // Hybrid Music top mode switcher
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -220,16 +220,16 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
                 icon = QtIcons.Search,
                 contentDescription = "Search music",
                 onClick = { actions.openSearch("") },
-                size = 38.dp,
-                iconSize = 19.dp,
+                size = 42.dp,
+                iconSize = 20.dp,
                 style = QtIconStyle.GLASS,
             )
             QtIconButton(
                 icon = QtIcons.Tune,
                 contentDescription = "Audio & Connected Services",
                 onClick = { showServices = true },
-                size = 38.dp,
-                iconSize = 19.dp,
+                size = 42.dp,
+                iconSize = 20.dp,
                 style = QtIconStyle.GLASS,
             )
         }
@@ -303,15 +303,16 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
 @Composable
 private fun ShelfHeader(shelf: MusicShelf, onPlayAll: () -> Unit) {
     val ex = LocalQtExtras.current
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(shelf.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
         if (shelf.style.playable && shelf.style != ShelfStyle.SPEED_DIAL) Row(
             Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
-                .pressable(scaleDown = 0.92f, onClick = onPlayAll).padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                .pressable(scaleDown = 0.92f, onClick = onPlayAll).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Icon(QtIcons.Play, null, tint = ex.brandStart, modifier = Modifier.size(18.dp))
-            Text("Play all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+            Icon(QtIcons.Play, null, tint = ex.brandStart, modifier = Modifier.size(16.dp))
+            Text("Play all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -341,7 +342,7 @@ private fun QuickPicks(songs: List<MediaItem>, onPlay: (Int) -> Unit, onDownload
 @Composable
 private fun SongRow(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable(scaleDown = 0.98f, role = null, onClick = onPlay).padding(horizontal = 6.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable(scaleDown = 0.98f, role = null, onClick = onPlay).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Thumbnail(item.thumbnail, Modifier.size(54.dp), corner = 10)
@@ -357,8 +358,8 @@ private fun SongRow(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit)
             contentDescription = "Download",
             onClick = onDownload,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            size = 40.dp,
-            iconSize = 19.dp,
+            size = 42.dp,
+            iconSize = 20.dp,
             style = QtIconStyle.TINTED,
         )
     }
@@ -373,11 +374,11 @@ private fun SongCard(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit
         Thumbnail(item.thumbnail, Modifier.fillMaxWidth().aspectRatio(1f), corner = corner) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(36.dp).clip(CircleShape)
+                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(38.dp).clip(CircleShape)
                     .background(ex.brand).border(0.9.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(QtIcons.Play, "Play", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(QtIcons.Play, "Play", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
             }
             QtIconButton(
                 icon = QtIcons.Download,
@@ -385,8 +386,8 @@ private fun SongCard(item: MediaItem, onPlay: () -> Unit, onDownload: () -> Unit
                 onClick = onDownload,
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                 tint = Color.White,
-                size = 34.dp,
-                iconSize = 17.dp,
+                size = 40.dp,
+                iconSize = 18.dp,
                 style = QtIconStyle.GLASS,
             )
         }

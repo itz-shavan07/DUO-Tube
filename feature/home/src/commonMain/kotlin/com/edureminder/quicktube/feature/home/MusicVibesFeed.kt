@@ -224,27 +224,15 @@ internal fun VibesFeedView(
                     )
                 }
 
-                // Floating top feed tabs + Services trigger
+                // Subtle top feed filter tabs inside the Vibes canvas (Audio settings lives in the top header above).
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf("For You", "Trending", "Moods")) { label ->
                             QtChip(label, feedTab == label, { onSelectFeedTab(label) })
                         }
-                    }
-                    Row(
-                        Modifier.padding(start = 8.dp)
-                            .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED)
-                            .pressable(scaleDown = 0.92f, onClick = onOpenServices)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(QtIcons.Tune, "Audio & Services", tint = Color.White, modifier = Modifier.size(16.dp))
-                        Text("Audio", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -574,14 +562,14 @@ private fun VibesTrackCard(
 
         // Bottom-left track info + floating comment pill + lyrics CTA
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 78.dp, bottom = 20.dp),
+            Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 82.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (showFloatingComment) {
                 Row(
                     Modifier.clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.44f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
                         .clickable { onComments() }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -590,7 +578,7 @@ private fun VibesTrackCard(
                     Icon(QtIcons.AutoAwesome, null, tint = Color(0xFFFFD166), modifier = Modifier.size(14.dp))
                     Text(
                         floatingSnippet,
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = Color.White.copy(alpha = 0.94f),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -612,7 +600,7 @@ private fun VibesTrackCard(
             ) {
                 Text(
                     item.uploader.ifBlank { "Artist" },
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = Color.White.copy(alpha = 0.84f),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -620,21 +608,22 @@ private fun VibesTrackCard(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (item.durationSec > 0) {
-                    Text("· ${Format.duration(item.durationSec)}", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
+                    Text("· ${Format.duration(item.durationSec)}", color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelSmall)
                 }
             }
+            val onPrimary = MaterialTheme.colorScheme.onPrimary
             Row(
                 Modifier.clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f))
+                    .background(MaterialTheme.colorScheme.primary)
                     .pressable(scaleDown = 0.94f, onClick = onOpenFullPlayer)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(if (isPlaying) QtIcons.Equalizer else QtIcons.Play, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                Icon(if (isPlaying) QtIcons.Equalizer else QtIcons.Play, null, tint = onPrimary, modifier = Modifier.size(18.dp))
                 Text(
                     if (isPlaying) "Open full player & lyrics" else "Play song",
-                    color = Color.Black,
+                    color = onPrimary,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -650,12 +639,12 @@ private fun VibesRailButton(onClick: () -> Unit, label: String, icon: @Composabl
         modifier = Modifier.pressable(scaleDown = 0.88f, onClick = onClick),
     ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.44f))
-                .border(0.7.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+            Modifier.size(48.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.48f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape),
             contentAlignment = Alignment.Center,
         ) { icon() }
-        Text(label, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 3.dp))
+        Text(label, color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -740,13 +729,13 @@ private fun LibraryQuickTile(label: String, icon: ImageVector, modifier: Modifie
     val ex = LocalQtExtras.current
     Row(
         modifier.liquidGlass(RoundedCornerShape(ex.cardRadius), QtGlassIntensity.ELEVATED)
-            .pressable(scaleDown = 0.95f, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .pressable(scaleDown = 0.96f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        com.edureminder.quicktube.core.designsystem.IconTile(icon, size = 36.dp)
+        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -801,7 +790,7 @@ internal fun MusicActivityView(shelves: List<MusicShelf>, actions: HomeActions, 
                 Row(
                     Modifier.fillMaxWidth().liquidGlass(RoundedCornerShape(14.dp), QtGlassIntensity.REGULAR)
                         .pressable(scaleDown = 0.98f) { actions.playMusic(releases, releases.indexOf(item)) }
-                        .padding(10.dp),
+                        .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Thumbnail(item.thumbnail, Modifier.size(50.dp), corner = 10)
@@ -809,8 +798,15 @@ internal fun MusicActivityView(shelves: List<MusicShelf>, actions: HomeActions, 
                         Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(item.uploader, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    Icon(QtIcons.Download, "Download", tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable { onDownload(item) }.padding(6.dp))
+                    com.edureminder.quicktube.core.designsystem.QtIconButton(
+                        icon = QtIcons.Download,
+                        contentDescription = "Download",
+                        onClick = { onDownload(item) },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 44.dp,
+                        iconSize = 20.dp,
+                        style = com.edureminder.quicktube.core.designsystem.QtIconStyle.PLAIN,
+                    )
                 }
             }
         }

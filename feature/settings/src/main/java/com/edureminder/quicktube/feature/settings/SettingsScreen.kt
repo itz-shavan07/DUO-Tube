@@ -60,6 +60,7 @@ class SettingsActions(
     val region: () -> Unit,
     val about: () -> Unit,
     val matrixChat: () -> Unit = {},
+    val replayTutorial: () -> Unit = {},
 )
 
 private val Blue = Color(0xFF4C8DFF)
@@ -80,9 +81,13 @@ fun SettingsScreen(actions: SettingsActions) {
     var updateStatus by remember { mutableStateOf("Tap to check for updates") }
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableReleaseUrl by remember { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxSize().readableWidth().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarHeight.current)) {
+    LazyColumn(Modifier.fillMaxSize().readableWidth().statusBarsPadding(), contentPadding = PaddingValues(bottom = 28.dp + LocalBottomBarHeight.current)) {
         item {
-            Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 6.dp))
+            Text(
+                "Settings",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp),
+            )
         }
         item { AppearanceBanner(onClick = actions.theme) }
         item {
@@ -95,6 +100,7 @@ fun SettingsScreen(actions: SettingsActions) {
                 QuickStatusCard(
                     title = "Privacy",
                     status = if (locked || s.screenshotProtection) "Protected" else "Review",
+                    active = locked || s.screenshotProtection,
                     icon = QtIcons.Shield,
                     tint = Green,
                     modifier = Modifier.weight(1f),
@@ -102,7 +108,8 @@ fun SettingsScreen(actions: SettingsActions) {
                 )
                 QuickStatusCard(
                     title = "Vault",
-                    status = if (pinSet) "Protected" else "Set lock",
+                    status = if (pinSet) "Locked" else "Set lock",
+                    active = pinSet,
                     icon = QtIcons.Lock,
                     tint = Pink,
                     modifier = Modifier.weight(1f),
@@ -110,50 +117,34 @@ fun SettingsScreen(actions: SettingsActions) {
                 )
             }
         }
-        item { GroupLabel("YouTube & Preferences") }
+        item { GroupLabel("Accounts") }
         item {
             QtCard {
                 NavRow(
                     icon = com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube,
-                    title = if (s.youtubeAccountConnected) s.youtubeAccountName.ifBlank { "YouTube Account" } else "Connect YouTube Account",
+                    title = if (s.youtubeAccountConnected) s.youtubeAccountName.ifBlank { "YouTube Account" } else "Connect YouTube",
                     summary = if (s.youtubeAccountConnected) {
-                        s.youtubeAccountHandle.ifBlank { "Signed in · personalized recommendations active" }
+                        s.youtubeAccountHandle.ifBlank { "Signed in · personalized feed active" }
                     } else {
-                        "Sign in for real YouTube Home feed & channel sync"
+                        "Sync your YouTube Home feed & channels"
                     },
                     trailing = if (s.youtubeAccountConnected) "Live" else "Connect",
-                    tint = Color(0xFFFF0033),
+                    tint = Color(0xFFFF2442),
                     onClick = actions.youtubeAccount,
                 )
                 RowDivider()
                 NavRow(
                     icon = QtIcons.MusicNote,
-                    title = if (s.spotifyAccountConnected) s.spotifyAccountName.ifBlank { "Spotify Account" } else "Connect Spotify Account",
+                    title = if (s.spotifyAccountConnected) s.spotifyAccountName.ifBlank { "Spotify Account" } else "Connect Spotify",
                     summary = if (s.spotifyAccountConnected) {
-                        "Signed in on this device · tap to open library or disconnect"
+                        "Signed in on this device"
                     } else {
-                        "Direct sign-in inside app — no API key needed"
+                        "Direct sign-in — no API key needed"
                     },
                     trailing = if (s.spotifyAccountConnected) "Live" else "Connect",
                     tint = Color(0xFF1DB954),
                     onClick = actions.spotifyAccount,
                 )
-                RowDivider()
-                NavRow(QtIcons.Download, "Download settings", "Path, speed limit, tasks", tint = Blue, onClick = actions.downloadSettings)
-                RowDivider()
-                NavRow(QtIcons.PlayCircle, "Player", "Resume, history, gestures, picture-in-picture", tint = Green, onClick = actions.playerSettings)
-                RowDivider()
-                NavRow(QtIcons.Notifications, "Notification settings", tint = Orange, onClick = actions.notificationSettings)
-                RowDivider()
-                NavRow(QtIcons.Palette, "Appearance", trailing = when (s.themeMode) {
-                    ThemeMode.SYSTEM -> "System"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark"
-                }, tint = Purple, onClick = actions.theme)
-                RowDivider()
-                NavRow(QtIcons.Public, "Content region", trailing = s.contentRegion.ifBlank { "Auto" }, tint = Teal, onClick = actions.region)
-                RowDivider()
-                SwitchRow("Recommended on home", "Show videos picked for you (or trending) on the Download tab", s.showTrending, QtIcons.TrendingUp) { v ->
-                    vm.update { it.copy(showTrending = v) }
-                }
             }
         }
         item { GroupLabel("Private messaging") }
@@ -162,26 +153,62 @@ fun SettingsScreen(actions: SettingsActions) {
                 NavRow(
                     QtIcons.Lock,
                     "Private Chat (Matrix)",
-                    "End-to-end encrypted messaging and rooms",
+                    "End-to-end encrypted rooms & calls",
                     tint = Purple,
                     onClick = actions.matrixChat,
                 )
             }
         }
+        item { GroupLabel("Preferences") }
+        item {
+            QtCard {
+                NavRow(QtIcons.Download, "Download settings", "Path, speed limit, parallel tasks", tint = Blue, onClick = actions.downloadSettings)
+                RowDivider()
+                NavRow(QtIcons.PlayCircle, "Player", "Resume, history, gestures & PiP", tint = Green, onClick = actions.playerSettings)
+                RowDivider()
+                NavRow(QtIcons.Notifications, "Notifications", "Progress, completed & updates", tint = Orange, onClick = actions.notificationSettings)
+                RowDivider()
+                NavRow(
+                    QtIcons.Palette,
+                    "Appearance",
+                    trailing = when (s.themeMode) {
+                        ThemeMode.SYSTEM -> "System"
+                        ThemeMode.LIGHT -> "Light"
+                        ThemeMode.DARK -> "Dark"
+                    },
+                    tint = Purple,
+                    onClick = actions.theme,
+                )
+                RowDivider()
+                NavRow(QtIcons.Public, "Content region", trailing = s.contentRegion.ifBlank { "Auto" }, tint = Teal, onClick = actions.region)
+                RowDivider()
+                SwitchRow(
+                    title = "Recommended on home",
+                    summary = "Show trending & picked videos on Home",
+                    checked = s.showTrending,
+                    icon = QtIcons.TrendingUp,
+                    tint = Amber,
+                ) { v ->
+                    vm.update { it.copy(showTrending = v) }
+                }
+            }
+        }
         item { GroupLabel("Media & tools") }
         item {
             QtCard {
-                NavRow(QtIcons.RestoreFromTrash, "Recover deleted files", trailing = if (trash > 0) "$trash" else null, tint = Green, onClick = actions.recycleBin)
+                NavRow(QtIcons.Downloading, "Status Saver", "Save WhatsApp photos & videos", tint = Green, onClick = actions.statusSaver)
                 RowDivider()
-                NavRow(QtIcons.History, "Deleted downloads", "Download again anything no longer on this phone", tint = Blue, onClick = actions.deletedHistory)
+                NavRow(QtIcons.RestoreFromTrash, "Recover deleted files", trailing = if (trash > 0) "$trash" else null, tint = Teal, onClick = actions.recycleBin)
+                RowDivider()
+                NavRow(QtIcons.History, "Deleted downloads", "Re-download items no longer on device", tint = Blue, onClick = actions.deletedHistory)
                 RowDivider()
                 NavRow(QtIcons.Lock, "Vault", "Hide private videos, music & photos", trailing = if (!s.vaultPin.isNullOrBlank()) "Active" else null, tint = Pink, onClick = actions.vault)
                 RowDivider()
-                NavRow(QtIcons.ContentCut, "Media trimmer", "Cut video clips or make M4A ringtones", tint = Orange, onClick = actions.mediaTrimmer)
+                NavRow(QtIcons.ContentCut, "Media trimmer", "Cut video clips or create M4A ringtones", tint = Orange, onClick = actions.mediaTrimmer)
                 RowDivider()
-                NavRow(QtIcons.CleaningServices, "Storage cleaner", "Free app cache and temporary parts", tint = Teal, onClick = actions.storageClean)
+                NavRow(QtIcons.CleaningServices, "Storage cleaner", "Clear app cache & temp files", tint = Teal, onClick = actions.storageClean)
                 RowDivider()
-                NavRow(QtIcons.Storage, "Large files", "Find heavy videos & audio taking space", tint = Amber, onClick = actions.largeFiles)
+                NavRow(QtIcons.Storage, "Large files", "Find heavy media taking space", tint = Amber, onClick = actions.largeFiles)
             }
         }
         item { GroupLabel("Privacy & security") }
@@ -191,7 +218,7 @@ fun SettingsScreen(actions: SettingsActions) {
                 NavRow(
                     QtIcons.Shield,
                     "Privacy & Security",
-                    "App Lock, screen privacy, search engine, clear data",
+                    "App Lock, screen privacy, search engine",
                     trailing = shieldStatus,
                     tint = Green,
                     onClick = actions.privacySettings,
@@ -200,15 +227,23 @@ fun SettingsScreen(actions: SettingsActions) {
                 NavRow(
                     QtIcons.CloudUpload,
                     "Backup & restore",
-                    "Encrypted .duobak vault backups & JSON export",
+                    "Encrypted .duobak backups & JSON export",
                     tint = Blue,
                     onClick = actions.backup,
                 )
             }
         }
-        item { GroupLabel("Info") }
+        item { GroupLabel("Help & info") }
         item {
             QtCard {
+                NavRow(
+                    QtIcons.Help,
+                    "App tour & tips",
+                    "Replay the quick start guide for DUO Tube",
+                    tint = Purple,
+                    onClick = actions.replayTutorial,
+                )
+                RowDivider()
                 NavRow(QtIcons.Feedback, "Feedback", tint = Orange) {
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
                         .putExtra(Intent.EXTRA_SUBJECT, "DUO feedback"), "Send feedback"))
@@ -259,6 +294,7 @@ fun SettingsScreen(actions: SettingsActions) {
 private fun QuickStatusCard(
     title: String,
     status: String,
+    active: Boolean,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
@@ -270,18 +306,22 @@ private fun QuickStatusCard(
             .clip(shape)
             .background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(tint.copy(alpha = 0.16f), MaterialTheme.colorScheme.surfaceContainerLow),
+                    listOf(tint.copy(alpha = 0.14f), MaterialTheme.colorScheme.surfaceContainerLow),
                 ),
             )
-            .border(1.dp, tint.copy(alpha = 0.24f), shape)
+            .border(1.dp, tint.copy(alpha = 0.22f), shape)
             .pressable(scaleDown = 0.96f, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.edureminder.quicktube.core.designsystem.IconTile(icon, tint = tint, size = 38.dp)
+        com.edureminder.quicktube.core.designsystem.IconTile(icon, tint = tint, size = 40.dp)
         Column(Modifier.padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
-            Text(status, style = MaterialTheme.typography.bodySmall, color = tint)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

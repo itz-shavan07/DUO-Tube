@@ -119,6 +119,8 @@ class HomeActions(
     val openLocalPlaylist: (Long) -> Unit = {},
     val openYouTubeAccount: (() -> Unit)? = null,
     val openSpotifyAccount: (() -> Unit)? = null,
+    val openMatrixChat: (() -> Unit)? = null,
+    val openTutorial: (() -> Unit)? = null,
     val openSettings: () -> Unit = {},
 )
 
@@ -251,7 +253,7 @@ private fun DiscoverTab(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 14.dp)
+                            .padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 14.dp)
                             .graphicsLayer {
                                 val y = if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 0f
                                 translationY = y * 0.25f
@@ -262,23 +264,41 @@ private fun DiscoverTab(
                         val emblemShape = RoundedCornerShape(14.dp)
                         Box(
                             Modifier
-                                .size(44.dp)
-                                .shadow(12.dp, emblemShape, ambientColor = ex.brandStart.copy(alpha = 0.5f), spotColor = ex.brandStart.copy(alpha = 0.5f))
+                                .size(42.dp)
+                                .shadow(10.dp, emblemShape, ambientColor = ex.brandStart.copy(alpha = 0.42f), spotColor = ex.brandStart.copy(alpha = 0.42f))
                                 .clip(emblemShape)
                                 .background(ex.brand)
-                                .border(1.dp, Color.White.copy(alpha = 0.35f), emblemShape),
+                                .border(1.dp, Color.White.copy(alpha = 0.30f), emblemShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(QtIcons.PlayCircle, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
+                            Icon(QtIcons.PlayCircle, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(23.dp))
                         }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text("DUO Tube", style = MaterialTheme.typography.headlineSmall.copy(brush = ex.brand), fontWeight = FontWeight.ExtraBold)
+                        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                             Text(
-                                "Media · Music · Status · Vault",
+                                "DUO Tube",
+                                style = MaterialTheme.typography.headlineSmall.copy(brush = ex.brand),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "Media · Music · Privacy",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        actions.openTutorial?.let { openGuide ->
+                            QtIconButton(
+                                icon = QtIcons.Help,
+                                contentDescription = "App tour & tips",
+                                onClick = openGuide,
+                                size = 42.dp,
+                                iconSize = 20.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = QtIconStyle.GLASS,
+                                modifier = Modifier.padding(end = 6.dp),
                             )
                         }
                         actions.openYouTubeAccount?.let { openYt ->
@@ -290,7 +310,7 @@ private fun DiscoverTab(
                                         tint = if (ytAccount.connected) ex.brandStart else null,
                                     )
                                     .pressable(scaleDown = 0.95f, haptic = true, onClick = openYt)
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -306,7 +326,10 @@ private fun DiscoverTab(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF30D158)))
+                                    Box(
+                                        Modifier.size(7.dp).clip(CircleShape)
+                                            .background(com.edureminder.quicktube.core.designsystem.QtColors.Success),
+                                    )
                                 } else {
                                     Icon(QtIcons.AccountCircle, null, tint = ex.brandStart, modifier = Modifier.size(18.dp))
                                     Text("Connect", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -317,21 +340,21 @@ private fun DiscoverTab(
                 }
 
                 item(key = "search") {
-                    Column(Modifier.padding(horizontal = 18.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .height(58.dp)
-                                .shadow(14.dp, RoundedCornerShape(29.dp), ambientColor = ex.brandStart.copy(alpha = 0.24f), spotColor = ex.brandStart.copy(alpha = 0.24f))
-                                .liquidGlass(RoundedCornerShape(29.dp), QtGlassIntensity.ELEVATED, borderWidth = 1.1.dp)
+                                .height(56.dp)
+                                .shadow(12.dp, RoundedCornerShape(28.dp), ambientColor = ex.brandStart.copy(alpha = 0.20f), spotColor = ex.brandStart.copy(alpha = 0.20f))
+                                .liquidGlass(RoundedCornerShape(28.dp), QtGlassIntensity.ELEVATED, borderWidth = 1.dp)
                                 .pressable(scaleDown = 0.985f, onClick = { actions.openSearch("") })
-                                .padding(start = 18.dp, end = 8.dp),
+                                .padding(start = 18.dp, end = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(QtIcons.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
                             Text(
                                 "Search or paste a link…",
-                                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyLarge,
                                 maxLines = 1,
@@ -339,27 +362,44 @@ private fun DiscoverTab(
                             )
                             Row(
                                 Modifier
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(21.dp))
                                     .background(ex.brand)
-                                    .border(0.9.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(20.dp))
+                                    .border(0.9.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(21.dp))
                                     .pressable(scaleDown = 0.93f, haptic = true, onClick = ::handleQuickPaste)
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Icon(QtIcons.ContentPaste, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                                 Text("Paste", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
                             }
                         }
 
-                        if (pasteFeedback != null) {
-                            Text(
-                                pasteFeedback!!,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 14.dp, top = 6.dp),
-                            )
+                        AnimatedVisibility(
+                            visible = pasteFeedback != null,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut(),
+                        ) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp)
+                                    .liquidGlass(RoundedCornerShape(14.dp), QtGlassIntensity.SUBTLE)
+                                    .pressable(scaleDown = 0.99f, onClick = { pasteFeedback = null })
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(QtIcons.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                                Text(
+                                    pasteFeedback.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(QtIcons.Close, "Dismiss", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                            }
                         }
 
                         AnimatedVisibility(
@@ -389,7 +429,7 @@ private fun DiscoverTab(
                                             onDragCancel = { swipeDistance = 0f },
                                         )
                                     }
-                                    .pressable(scaleDown = 0.98f, onClick = { actions.downloadUrl(url) })
+                                    .pressable(scaleDown = 0.985f, onClick = { actions.downloadUrl(url) })
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -407,13 +447,13 @@ private fun DiscoverTab(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     QtIconButton(
                                         icon = QtIcons.Play,
                                         contentDescription = "Watch or Open",
                                         onClick = { actions.downloadUrl(url) },
-                                        size = 38.dp,
-                                        iconSize = 18.dp,
+                                        size = 42.dp,
+                                        iconSize = 20.dp,
                                         style = QtIconStyle.TINTED,
                                     )
                                     QtIconButton(
@@ -422,8 +462,8 @@ private fun DiscoverTab(
                                         onClick = {
                                             if (vm.opensInApp(url)) actions.downloadUrl(url) else sheet.open(Urls.normalize(url))
                                         },
-                                        size = 38.dp,
-                                        iconSize = 18.dp,
+                                        size = 42.dp,
+                                        iconSize = 20.dp,
                                         style = QtIconStyle.FILLED,
                                     )
                                 }
@@ -449,12 +489,12 @@ private fun DiscoverTab(
                 }
 
                 item(key = "apps") {
-                    DiscoverHeader("Explore DUO", QtIcons.Apps, null)
+                    DiscoverHeader("Explore DUO", null)
                     EqualHeightGrid(Modifier.padding(horizontal = 16.dp), columns = if (wideTiles) 3 else 2) {
                         DashboardTile(
                             index = 0,
                             title = "YouTube",
-                            subtitle = "Feed, Shorts & Watch",
+                            subtitle = "Feed, Shorts & search",
                             icon = com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube,
                             tint = Color(0xFFFF2442),
                             onClick = onSeeTrending,
@@ -462,7 +502,7 @@ private fun DiscoverTab(
                         DashboardTile(
                             index = 1,
                             title = "Music",
-                            subtitle = "Swipe feed & Lyrics",
+                            subtitle = "Vibes, playlists & lyrics",
                             icon = QtIcons.MusicNote,
                             tint = Color(0xFF9B6BFF),
                             onClick = onSeeMusic,
@@ -470,8 +510,8 @@ private fun DiscoverTab(
                         if (isMobilePlatform) {
                             DashboardTile(
                                 index = 2,
-                                title = "Status Download",
-                                subtitle = "Save WhatsApp videos & pics",
+                                title = "Status Saver",
+                                subtitle = "Save WhatsApp media",
                                 icon = com.edureminder.quicktube.core.designsystem.icon.BrandIcons.WhatsApp,
                                 tint = Color(0xFF2FCB7A),
                                 onClick = actions.openStatusSaver,
@@ -485,38 +525,42 @@ private fun DiscoverTab(
                             tint = Color(0xFFE1306C),
                             onClick = { actions.openUrl("https://www.instagram.com/") },
                         )
-                        DashboardTile(
-                            index = 4,
-                            title = "Player",
-                            subtitle = "Downloads & local library",
-                            icon = QtIcons.PlayCircle,
-                            tint = Color(0xFF4C8DFF),
-                            onClick = actions.openLibrary,
-                        )
+                        val openChat = actions.openMatrixChat
+                        if (openChat != null) {
+                            DashboardTile(
+                                index = 4,
+                                title = "Private Chat",
+                                subtitle = "Encrypted Matrix rooms",
+                                icon = QtIcons.Lock,
+                                tint = Color(0xFF4C8DFF),
+                                onClick = openChat,
+                            )
+                        } else {
+                            DashboardTile(
+                                index = 4,
+                                title = "Player",
+                                subtitle = "Downloads & library",
+                                icon = QtIcons.PlayCircle,
+                                tint = Color(0xFF4C8DFF),
+                                onClick = actions.openLibrary,
+                            )
+                        }
                         if (isMobilePlatform) {
                             DashboardTile(
                                 index = 5,
-                                title = "Vault / Wallet",
-                                subtitle = "Biometric & multi-lock media",
-                                icon = QtIcons.Lock,
+                                title = "Vault",
+                                subtitle = "Locked private media",
+                                icon = QtIcons.Shield,
                                 tint = Color(0xFFFF5C93),
                                 onClick = actions.openVault,
                             )
                         }
-                        DashboardTile(
-                            index = 6,
-                            title = "Settings",
-                            subtitle = "Themes, privacy & account",
-                            icon = QtIcons.Settings,
-                            tint = Color(0xFF8AA4C8),
-                            onClick = actions.openSettings,
-                        )
                     }
                 }
 
                 if (showTrending && (feed.items.isNotEmpty() || feed.loading)) {
                     item(key = "trending") {
-                        DiscoverHeader("Recommended for you", QtIcons.TrendingUp, onSeeTrending)
+                        DiscoverHeader("Recommended for you", onSeeTrending)
                         TrendingCarousel(
                             feed.items.take(12),
                             loading = feed.items.isEmpty(),
@@ -527,7 +571,7 @@ private fun DiscoverTab(
                 }
 
                 item(key = "shortcuts") {
-                    DiscoverHeader("More shortcuts", QtIcons.Bolt, null)
+                    DiscoverHeader("Quick shortcuts", null)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -571,18 +615,26 @@ private fun detectPlatformBadge(url: String): String {
 }
 
 @Composable
-private fun DiscoverHeader(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onMore: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 8.dp))
+private fun DiscoverHeader(title: String, onMore: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
         if (onMore != null) Row(
             Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.SUBTLE)
                 .pressable(scaleDown = 0.94f, onClick = onMore)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text("See all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -594,7 +646,7 @@ private fun TrendingCarousel(items: List<MediaItem>, loading: Boolean, onOpen: (
     val cardShape = RoundedCornerShape(ex.cardRadius)
     val state = rememberLazyListState()
     val fling = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(state)
-    LazyRow(state = state, flingBehavior = fling, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyRow(state = state, flingBehavior = fling, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (loading) items(3) {
             Box(Modifier.width(290.dp).aspectRatio(16f / 10f).clip(cardShape).shimmer())
         }
@@ -643,7 +695,7 @@ private fun TrendingCarousel(items: List<MediaItem>, loading: Boolean, onOpen: (
                         onClick = { onDownload(item) },
                         modifier = Modifier.padding(start = 10.dp),
                         tint = Color.White,
-                        size = 42.dp,
+                        size = 44.dp,
                         iconSize = 20.dp,
                         style = QtIconStyle.GLASS,
                     )
@@ -668,22 +720,28 @@ private fun DashboardTile(
         modifier
             .staggeredEntrance(index)
             .liquidGlass(shape, QtGlassIntensity.ELEVATED, tint = tint)
-            .pressable(scaleDown = 0.955f, haptic = true, onClick = onClick)
+            .pressable(scaleDown = 0.96f, haptic = true, onClick = onClick)
             .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            IconTile(icon, tint = tint, size = 44.dp)
-            Icon(QtIcons.ChevronRight, null, tint = tint.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
+        IconTile(icon, tint = tint, size = 42.dp)
+        Column(Modifier.padding(top = 12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp), maxLines = 1)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
