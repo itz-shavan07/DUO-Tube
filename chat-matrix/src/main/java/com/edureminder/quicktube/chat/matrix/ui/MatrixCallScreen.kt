@@ -48,9 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.edureminder.quicktube.chat.matrix.data.MatrixCallState
 import com.edureminder.quicktube.chat.matrix.rtc.MatrixRtcSignaling
-import com.edureminder.quicktube.core.designsystem.component.Badge
-import com.edureminder.quicktube.core.designsystem.component.GlassCard
-import com.edureminder.quicktube.core.designsystem.component.QtGlassIntensity
+import com.edureminder.quicktube.core.designsystem.Badge
+import com.edureminder.quicktube.core.designsystem.GlassCard
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
 import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.Room as LiveKitRoom
