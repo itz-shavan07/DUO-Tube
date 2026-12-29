@@ -5,6 +5,8 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.edureminder.quicktube.chat.matrix.push.MatrixPushManager
+import com.edureminder.quicktube.chat.matrix.rtc.MatrixRtcManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,29 +15,40 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
+import org.matrix.rustcomponents.sdk.DateDividerMode
+import org.matrix.rustcomponents.sdk.EmbeddedEventDetails
 import org.matrix.rustcomponents.sdk.EnableRecoveryProgress
 import org.matrix.rustcomponents.sdk.EnableRecoveryProgressListener
+import org.matrix.rustcomponents.sdk.EventOrTransactionId
+import org.matrix.rustcomponents.sdk.EventSendState
+import org.matrix.rustcomponents.sdk.EventTimelineItem
+import org.matrix.rustcomponents.sdk.MediaSource
+import org.matrix.rustcomponents.sdk.MessageType
+import org.matrix.rustcomponents.sdk.MsgLikeKind
+import org.matrix.rustcomponents.sdk.ProfileDetails
 import org.matrix.rustcomponents.sdk.RecoveryState
+import org.matrix.rustcomponents.sdk.Room
+import org.matrix.rustcomponents.sdk.Session
 import org.matrix.rustcomponents.sdk.SessionVerificationController
 import org.matrix.rustcomponents.sdk.SessionVerificationControllerDelegate
 import org.matrix.rustcomponents.sdk.SessionVerificationData
 import org.matrix.rustcomponents.sdk.SessionVerificationRequestDetails
-import org.matrix.rustcomponents.sdk.AttachmentKind
-import org.matrix.rustcomponents.sdk.FileInfo
-import org.matrix.rustcomponents.sdk.UploadParameters
-import org.matrix.rustcomponents.sdk.UploadSource
-import org.matrix.rustcomponents.sdk.Session
 import org.matrix.rustcomponents.sdk.SlidingSyncVersion
 import org.matrix.rustcomponents.sdk.SyncService
+import org.matrix.rustcomponents.sdk.TaskHandle
 import org.matrix.rustcomponents.sdk.Timeline
+import org.matrix.rustcomponents.sdk.TimelineConfiguration
 import org.matrix.rustcomponents.sdk.TimelineDiff
+import org.matrix.rustcomponents.sdk.TimelineFilter
+import org.matrix.rustcomponents.sdk.TimelineFocus
 import org.matrix.rustcomponents.sdk.TimelineItem
 import org.matrix.rustcomponents.sdk.TimelineItemContent
-import org.matrix.rustcomponents.sdk.MsgLikeKind
 import org.matrix.rustcomponents.sdk.TimelineListener
-import org.matrix.rustcomponents.sdk.TaskHandle
+import org.matrix.rustcomponents.sdk.UploadSource
+import org.matrix.rustcomponents.sdk.VerificationState
 import org.matrix.rustcomponents.sdk.messageEventContentFromMarkdown
 import org.matrix.rustcomponents.sdk.use
+import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -43,73 +56,124 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class MatrixAccount(val userId: String, val homeserver: String)
-
-data class MatrixRoomSummary(
-    val id: String,
-    val name: String,
-    val encrypted: Boolean,
-)
-
-data class MatrixMessage(
-    val sender: String,
-    val body: String,
-    val isOwn: Boolean,
-)
-
-data class MatrixVerificationStatus(
-    val message: String = "Not started",
-    val sasDisplay: String? = null,
-    val senderId: String? = null,
-    val flowId: String? = null,
-)
-
+/** Active room or thread timeline handle with index-aligned real-time diff updates. */
 class MatrixConversation internal constructor(
-    private val room: org.matrix.rustcomponents.sdk.Room,
+    val roomId: String,
+    val roomName: String,
+    val isEncrypted: Boolean,
+    val threadRootEventId: String?,
+    private val room: Room,
     private val timeline: Timeline,
     private val listenerHandle: TaskHandle,
+    private val mediaManager: MatrixMediaManager,
     private val mutableMessages: MutableStateFlow<List<MatrixMessage>>,
+    private val mutableUploadProgress: MutableStateFlow<MatrixUploadProgress?>,
+    private val onDownloadMedia: suspend (MatrixMediaInfo) -> File,
+    private val onDownloadThumbnail: suspend (MediaSource) -> ByteArray?,
+    private val onOpenThread: suspend (String) -> MatrixConversation,
+    private val onDeclineCall: suspend (Room, String) -> Unit,
 ) {
     val messages: StateFlow<List<MatrixMessage>> = mutableMessages.asStateFlow()
+    val uploadProgress: StateFlow<MatrixUploadProgress?> = mutableUploadProgress.asStateFlow()
+    @Volatile private var closed = false
 
-    suspend fun send(text: String) {
+    suspend fun send(text: String, replyToEventId: String? = null) = withContext(Dispatchers.IO) {
         val trimmed = text.trim()
         require(trimmed.isNotEmpty()) { "Message cannot be empty." }
         val content = messageEventContentFromMarkdown(trimmed)
         try {
-            timeline.send(content)
+            if (!replyToEventId.isNullOrBlank()) {
+                val handle = timeline.sendReply(content, replyToEventId)
+                runCatching { handle.destroy() }
+            } else {
+                val handle = timeline.send(content)
+                runCatching { handle.destroy() }
+            }
         } finally {
             runCatching { content.destroy() }
         }
     }
 
-    suspend fun sendFile(file: File, mimeType: String) {
-        require(file.isFile && file.length() > 0L) { "Selected file is empty or unavailable." }
-        val info = FileInfo(
-            mimetype = mimeType,
-            size = file.length().toULong(),
-            thumbnailInfo = null,
-            thumbnailSource = null,
-        )
-        val attachment = AttachmentKind.File(info)
-        val params = UploadParameters(
-            source = UploadSource.File(file.absolutePath),
-            caption = null,
-            formattedCaption = null,
-            mentions = null,
-            inReplyTo = null,
-            extraContentJson = null,
-        )
-        val handle = timeline.sendAttachment(params, attachment)
+    /** Stages and sends image, video, audio, or generic file attachments off the UI thread. */
+    suspend fun sendAttachmentFromUri(
+        uri: Uri,
+        caption: String? = null,
+        inReplyToEventId: String? = null,
+    ) = withContext(Dispatchers.IO) {
+        var prepared: PreparedAttachment? = null
         try {
-            handle.join()
+            mutableUploadProgress.value = MatrixUploadProgress(
+                filename = "Preparing attachment…",
+                kind = MatrixMediaKind.FILE,
+                statusText = "Preparing…",
+            )
+            prepared = mediaManager.prepareOutgoingAttachment(uri)
+            mutableUploadProgress.value = MatrixUploadProgress(
+                filename = prepared.displayName,
+                kind = prepared.kind,
+                statusText = "Uploading ${MatrixValidation.formatFileSize(prepared.sizeBytes)}…",
+            )
+            val params = mediaManager.buildUploadParameters(prepared, caption, inReplyToEventId)
+            val handle = when (prepared.kind) {
+                MatrixMediaKind.IMAGE -> timeline.sendImage(
+                    params,
+                    UploadSource.File(prepared.file.absolutePath),
+                    mediaManager.buildImageInfo(prepared),
+                )
+                MatrixMediaKind.VIDEO -> timeline.sendVideo(
+                    params,
+                    UploadSource.File(prepared.file.absolutePath),
+                    mediaManager.buildVideoInfo(prepared),
+                )
+                MatrixMediaKind.AUDIO -> timeline.sendAudio(
+                    params,
+                    mediaManager.buildAudioInfo(prepared),
+                )
+                MatrixMediaKind.FILE -> timeline.sendFile(
+                    params,
+                    mediaManager.buildFileInfo(prepared),
+                )
+            }
+            try {
+                handle.join()
+            } finally {
+                runCatching { handle.destroy() }
+            }
         } finally {
-            runCatching { handle.destroy() }
-            runCatching { attachment.destroy() }
+            mutableUploadProgress.value = null
+            mediaManager.deleteTempFile(prepared?.file)
         }
     }
 
+    suspend fun toggleReaction(message: MatrixMessage, emoji: String): Boolean = withContext(Dispatchers.IO) {
+        val key = MatrixValidation.validateReactionKey(emoji)
+        val itemId = when {
+            !message.eventId.isNullOrBlank() -> EventOrTransactionId.EventId(message.eventId)
+            !message.transactionId.isNullOrBlank() -> EventOrTransactionId.TransactionId(message.transactionId)
+            else -> throw IllegalStateException("This message cannot receive reactions yet.")
+        }
+        timeline.toggleReaction(itemId, key)
+    }
+
+    suspend fun loadMoreHistory(count: Int = 40) = withContext(Dispatchers.IO) {
+        timeline.paginateBackwards(count.coerceIn(10, 100).toUShort())
+    }
+
+    suspend fun downloadMedia(media: MatrixMediaInfo): File = onDownloadMedia(media)
+
+    suspend fun downloadThumbnail(source: MediaSource): ByteArray? = onDownloadThumbnail(source)
+
+    suspend fun openThread(rootEventId: String): MatrixConversation {
+        require(rootEventId.isNotBlank()) { "Cannot open thread without a root message." }
+        return onOpenThread(rootEventId)
+    }
+
+    suspend fun declineCall(eventId: String) = onDeclineCall(room, eventId)
+
     fun close() {
+        if (closed) return
+        closed = true
+        mutableUploadProgress.value = null
         runCatching { listenerHandle.destroy() }
         runCatching { timeline.close() }
         runCatching { room.close() }
@@ -119,67 +183,85 @@ class MatrixConversation internal constructor(
 class MatrixClientRepository(context: Context) {
     private val appContext = context.applicationContext
     private val sessionStore = EncryptedMatrixSessionStore(appContext)
+    private val mediaManager = MatrixMediaManager(appContext)
+    private val deviceApi = MatrixDeviceApi()
+    val pushManager = MatrixPushManager(appContext)
+    val rtcManager = MatrixRtcManager(appContext)
+
     private val dataDirectory = File(appContext.filesDir, "matrix/session-data")
     private val cacheDirectory = File(appContext.cacheDir, "matrix/session-cache")
 
     @Volatile private var client: Client? = null
     @Volatile private var syncService: SyncService? = null
+    @Volatile private var activeSession: Session? = null
     @Volatile private var verificationController: SessionVerificationController? = null
+    @Volatile private var activePushConfig: MatrixPushConfig = MatrixPushConfig()
+
     private val mutableVerificationStatus = MutableStateFlow(MatrixVerificationStatus())
     val verificationStatus: StateFlow<MatrixVerificationStatus> = mutableVerificationStatus.asStateFlow()
 
+    val callState: StateFlow<MatrixCallState> = rtcManager.callState
+
     suspend fun login(homeserver: String, username: String, password: String): MatrixAccount =
         withContext(Dispatchers.IO) {
-            require(username.isNotBlank()) { "Enter your Matrix ID or username." }
+            val cleanUser = username.trim()
+            require(cleanUser.isNotEmpty()) { "Enter your Matrix ID or username." }
             require(password.isNotEmpty()) { "Enter your password." }
-            val server = validateHomeserver(homeserver)
+            val server = MatrixValidation.validateHomeserver(homeserver)
             dataDirectory.mkdirs()
             cacheDirectory.mkdirs()
 
             val newClient = buildClient(server)
             try {
-                newClient.login(username.trim(), password, "DUO Tube", null)
+                newClient.login(cleanUser, password, "DUO Tube", null)
                 val session = newClient.session()
                 sessionStore.save(session)
-                startSync(newClient)
+                activeSession = session
                 client = newClient
-                MatrixAccount(session.userId, session.homeserverUrl)
+                startSync(newClient)
+                attachVerificationListener(newClient)
+                pushManager.ensureNotificationChannels()
+                loadAccountSummary(newClient, session)
             } catch (error: Throwable) {
                 runCatching { newClient.close() }
-                throw error
+                throw IllegalStateException(
+                    MatrixValidation.sanitizeErrorMessage(error.message, "Matrix sign-in failed."),
+                )
             }
         }
 
     suspend fun restoreSession(): MatrixAccount? = withContext(Dispatchers.IO) {
         client?.let { active ->
-            return@withContext MatrixAccount(active.userId(), active.homeserver())
+            val session = activeSession ?: sessionStore.read()
+            return@withContext if (session != null) loadAccountSummary(active, session)
+            else MatrixAccount(active.userId(), active.homeserver(), active.deviceId())
         }
         val session = sessionStore.read() ?: return@withContext null
         dataDirectory.mkdirs()
         cacheDirectory.mkdirs()
-        val restored = buildClient(session.homeserverUrl)
+        val restored = buildClient(MatrixValidation.validateHomeserver(session.homeserverUrl))
         try {
             restored.restoreSession(session)
-            startSync(restored)
+            activeSession = session
             client = restored
-            MatrixAccount(session.userId, session.homeserverUrl)
+            startSync(restored)
+            attachVerificationListener(restored)
+            pushManager.ensureNotificationChannels()
+            loadAccountSummary(restored, session)
         } catch (error: Throwable) {
             runCatching { restored.close() }
-            throw error
+            throw IllegalStateException(
+                MatrixValidation.sanitizeErrorMessage(error.message, "Could not restore the Matrix session."),
+            )
         }
     }
 
     suspend fun joinRoom(roomIdOrAlias: String): MatrixRoomSummary = withContext(Dispatchers.IO) {
-        val value = roomIdOrAlias.trim()
-        require(value.isNotEmpty()) { "Enter a Matrix room ID or alias." }
+        val value = MatrixValidation.validateRoomIdOrAlias(roomIdOrAlias)
         val active = requireNotNull(client) { "Connect a Matrix account first." }
         val joined = active.joinRoomByIdOrAlias(value, emptyList())
         try {
-            MatrixRoomSummary(
-                id = joined.id(),
-                name = joined.displayName()?.takeIf(String::isNotBlank) ?: joined.id(),
-                encrypted = joined.isEncrypted(),
-            )
+            toRoomSummary(joined)
         } finally {
             runCatching { joined.close() }
         }
@@ -189,122 +271,176 @@ class MatrixClientRepository(context: Context) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
         active.rooms().map { room ->
             try {
-                MatrixRoomSummary(
-                    id = room.id(),
-                    name = room.displayName()?.takeIf(String::isNotBlank) ?: room.id(),
-                    encrypted = room.isEncrypted(),
-                )
+                toRoomSummary(room)
             } finally {
                 runCatching { room.close() }
             }
         }.sortedBy { it.name.lowercase() }
     }
 
-    suspend fun openRoom(roomId: String): MatrixConversation = withContext(Dispatchers.IO) {
-        val active = requireNotNull(client) { "Connect a Matrix account first." }
-        val room = requireNotNull(active.getRoom(roomId)) { "This room is no longer available." }
-        try {
-            val timeline = room.timeline()
-            val messages = MutableStateFlow<List<MatrixMessage>>(emptyList())
-            val listener = object : TimelineListener {
-                override fun onUpdate(diff: List<TimelineDiff>) {
-                    diff.forEach { change ->
-                        when (change) {
-                            is TimelineDiff.Reset -> messages.value = change.values.mapNotNull(::toMessage)
-                            is TimelineDiff.Append -> messages.value = messages.value + change.values.mapNotNull(::toMessage)
-                            is TimelineDiff.PushBack -> messages.value = messages.value + listOfNotNull(toMessage(change.value))
-                            is TimelineDiff.PushFront -> messages.value = listOfNotNull(toMessage(change.value)) + messages.value
-                            is TimelineDiff.Clear -> messages.value = emptyList()
-                            is TimelineDiff.PopFront -> messages.value = messages.value.drop(1)
-                            is TimelineDiff.PopBack -> messages.value = messages.value.dropLast(1)
-                            is TimelineDiff.Insert -> messages.value = messages.value.toMutableList().apply {
-                                add(change.index.toInt().coerceIn(0, size), toMessage(change.value) ?: return@apply)
+    suspend fun openRoom(roomId: String, threadRootEventId: String? = null): MatrixConversation =
+        withContext(Dispatchers.IO) {
+            val active = requireNotNull(client) { "Connect a Matrix account first." }
+            val myUserId = active.userId()
+            val room = requireNotNull(active.getRoom(roomId)) { "This room is no longer available." }
+            var timeline: Timeline? = null
+            var handle: TaskHandle? = null
+            try {
+                val roomName = room.displayName()?.takeIf(String::isNotBlank) ?: room.id()
+                val encrypted = runCatching { room.isEncrypted() }.getOrDefault(false)
+                val openedTimeline = if (!threadRootEventId.isNullOrBlank()) {
+                    val config = TimelineConfiguration(
+                        focus = TimelineFocus.Thread(threadRootEventId),
+                        filter = TimelineFilter.All,
+                        internalIdPrefix = "thread-$threadRootEventId",
+                        dateDividerMode = DateDividerMode.DAILY,
+                        trackReadReceipts = TimelineReadReceiptTracking.DISABLED,
+                        reportUtds = false,
+                    )
+                    room.timelineWithConfiguration(config)
+                } else {
+                    room.timeline()
+                }
+                timeline = openedTimeline
+
+                val buffer = TimelineIndexBuffer<MatrixMessage>()
+                val messages = MutableStateFlow<List<MatrixMessage>>(emptyList())
+                val uploadProgress = MutableStateFlow<MatrixUploadProgress?>(null)
+
+                val listener = object : TimelineListener {
+                    override fun onUpdate(diff: List<TimelineDiff>) {
+                        synchronized(buffer) {
+                            diff.forEach { change ->
+                                when (change) {
+                                    is TimelineDiff.Reset -> buffer.reset(change.values.map { toMessage(it, myUserId) })
+                                    is TimelineDiff.Append -> buffer.append(change.values.map { toMessage(it, myUserId) })
+                                    is TimelineDiff.PushBack -> buffer.pushBack(toMessage(change.value, myUserId))
+                                    is TimelineDiff.PushFront -> buffer.pushFront(toMessage(change.value, myUserId))
+                                    is TimelineDiff.Clear -> buffer.clear()
+                                    is TimelineDiff.PopFront -> buffer.popFront()
+                                    is TimelineDiff.PopBack -> buffer.popBack()
+                                    is TimelineDiff.Insert -> buffer.insert(change.index.toInt(), toMessage(change.value, myUserId))
+                                    is TimelineDiff.Set -> buffer.set(change.index.toInt(), toMessage(change.value, myUserId))
+                                    is TimelineDiff.Remove -> buffer.remove(change.index.toInt())
+                                    is TimelineDiff.Truncate -> buffer.truncate(change.length.toInt())
+                                }
+                                runCatching { change.destroy() }
                             }
-                            is TimelineDiff.Set -> messages.value = messages.value.toMutableList().apply {
-                                val index = change.index.toInt()
-                                if (index in indices) toMessage(change.value)?.let { set(index, it) }
-                            }
-                            is TimelineDiff.Remove -> messages.value = messages.value.toMutableList().apply {
-                                val index = change.index.toInt()
-                                if (index in indices) removeAt(index)
-                            }
-                            is TimelineDiff.Truncate -> messages.value = messages.value.take(change.length.toInt())
+                            messages.value = buffer.visibleItems()
                         }
-                        runCatching { change.destroy() }
                     }
                 }
+                val listenerHandle = openedTimeline.addListener(listener)
+                handle = listenerHandle
+                runCatching { openedTimeline.paginateBackwards(50u.toUShort()) }
+
+                MatrixConversation(
+                    roomId = roomId,
+                    roomName = roomName,
+                    isEncrypted = encrypted,
+                    threadRootEventId = threadRootEventId,
+                    room = room,
+                    timeline = openedTimeline,
+                    listenerHandle = listenerHandle,
+                    mediaManager = mediaManager,
+                    mutableMessages = messages,
+                    mutableUploadProgress = uploadProgress,
+                    onDownloadMedia = { media -> mediaManager.downloadMedia(active, media) },
+                    onDownloadThumbnail = { src -> mediaManager.downloadThumbnail(active, src) },
+                    onOpenThread = { rootId -> openRoom(roomId, rootId) },
+                    onDeclineCall = { r, eventId -> rtcManager.declineIncomingCall(r, eventId) },
+                )
+            } catch (error: Throwable) {
+                runCatching { handle?.destroy() }
+                runCatching { timeline?.close() }
+                runCatching { room.close() }
+                throw IllegalStateException(
+                    MatrixValidation.sanitizeErrorMessage(error.message, "Could not open this conversation."),
+                )
             }
-            val handle = timeline.addListener(listener)
-            runCatching { timeline.paginateBackwards(50u.toUShort()) }
-            MatrixConversation(room, timeline, handle, messages)
-        } catch (error: Throwable) {
-            runCatching { room.close() }
-            throw error
+        }
+
+    /** Attaches the verification delegate immediately so incoming requests are never missed. */
+    private suspend fun attachVerificationListener(active: Client) {
+        if (verificationController != null) return
+        runCatching {
+            val controller = active.getSessionVerificationController()
+            controller.setDelegate(object : SessionVerificationControllerDelegate {
+                override fun didReceiveVerificationRequest(details: SessionVerificationRequestDetails) {
+                    val senderLabel = details.senderProfile.displayName ?: details.senderProfile.userId
+                    mutableVerificationStatus.value = MatrixVerificationStatus(
+                        message = "Incoming verification request from $senderLabel",
+                        senderId = details.senderProfile.userId,
+                        flowId = details.flowId,
+                        isActive = true,
+                    )
+                }
+
+                override fun didAcceptVerificationRequest() {
+                    mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                        message = "Request accepted. Start the SAS comparison.",
+                        awaitingStartSas = true,
+                        isActive = true,
+                    )
+                }
+
+                override fun didStartSasVerification() {
+                    mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                        message = "Compare the security code on both devices.",
+                        awaitingStartSas = false,
+                        isActive = true,
+                    )
+                }
+
+                override fun didReceiveVerificationData(data: SessionVerificationData) {
+                    val display = when (data) {
+                        is SessionVerificationData.Emojis -> data.emojis.joinToString("  ") { "${it.symbol()} ${it.description()}" }
+                        is SessionVerificationData.Decimals -> data.values.joinToString(" · ")
+                    }
+                    mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                        message = "Compare this code on both devices. Confirm only if every item matches.",
+                        sasDisplay = display,
+                        awaitingStartSas = false,
+                        isActive = true,
+                    )
+                    runCatching { data.destroy() }
+                }
+
+                override fun didFail() {
+                    mutableVerificationStatus.value = MatrixVerificationStatus(
+                        message = "Verification failed. Please try again.",
+                    )
+                }
+
+                override fun didCancel() {
+                    mutableVerificationStatus.value = MatrixVerificationStatus(
+                        message = "Verification was cancelled.",
+                    )
+                }
+
+                override fun didFinish() {
+                    mutableVerificationStatus.value = MatrixVerificationStatus(
+                        message = "Device verification completed.",
+                        isFinished = true,
+                    )
+                }
+            })
+            verificationController = controller
         }
     }
 
     suspend fun startDeviceVerification() = withContext(Dispatchers.IO) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
-        verificationController?.let { runCatching { it.close() } }
-        val controller = active.getSessionVerificationController()
-        controller.setDelegate(object : SessionVerificationControllerDelegate {
-            override fun didReceiveVerificationRequest(details: SessionVerificationRequestDetails) {
-                mutableVerificationStatus.value = MatrixVerificationStatus(
-                    message = "Incoming verification request from ${details.senderProfile.displayName ?: details.senderProfile.userId}",
-                    senderId = details.senderProfile.userId,
-                    flowId = details.flowId,
-                )
-            }
-
-            override fun didAcceptVerificationRequest() {
-                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
-                    message = "Request accepted. Start the SAS comparison."
-                )
-            }
-
-            override fun didStartSasVerification() {
-                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
-                    message = "Compare the security code on both devices."
-                )
-            }
-
-            override fun didReceiveVerificationData(data: SessionVerificationData) {
-                val display = when (data) {
-                    is SessionVerificationData.Emojis -> data.emojis.joinToString(" ") { it.symbol() }
-                    is SessionVerificationData.Decimals -> data.values.joinToString(" ")
-                }
-                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
-                    message = "Compare this code with the other device.",
-                    sasDisplay = display,
-                )
-                runCatching { data.destroy() }
-            }
-
-            override fun didFail() {
-                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
-                    message = "Verification failed. Try again."
-                )
-            }
-
-            override fun didCancel() {
-                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
-                    message = "Verification was cancelled.",
-                    sasDisplay = null,
-                )
-            }
-
-            override fun didFinish() {
-                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
-                    message = "Device verification completed.",
-                    sasDisplay = null,
-                )
-            }
-        })
-        verificationController = controller
-        mutableVerificationStatus.value = MatrixVerificationStatus("Sending verification request…")
+        attachVerificationListener(active)
+        val controller = requireNotNull(verificationController) { "Verification controller is unavailable." }
+        mutableVerificationStatus.value = MatrixVerificationStatus(
+            message = "Sending verification request…",
+            isActive = true,
+        )
         controller.requestDeviceVerification()
         mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
-            message = "Verification request sent. Accept it on your other device."
+            message = "Verification request sent. Accept it on your other device.",
+            isActive = true,
         )
     }
 
@@ -318,6 +454,11 @@ class MatrixClientRepository(context: Context) {
         controller.startSasVerification()
     }
 
+    suspend fun declineIncomingVerification() = withContext(Dispatchers.IO) {
+        verificationController?.let { runCatching { it.declineVerification() } }
+        mutableVerificationStatus.value = MatrixVerificationStatus("Verification request declined.")
+    }
+
     suspend fun startSasVerification() = withContext(Dispatchers.IO) {
         requireNotNull(verificationController) { "Start a verification request first." }
             .startSasVerification()
@@ -329,7 +470,7 @@ class MatrixClientRepository(context: Context) {
     }
 
     suspend fun cancelVerification() = withContext(Dispatchers.IO) {
-        verificationController?.cancelVerification()
+        verificationController?.let { runCatching { it.cancelVerification() } }
         mutableVerificationStatus.value = MatrixVerificationStatus("Verification cancelled.")
     }
 
@@ -337,12 +478,15 @@ class MatrixClientRepository(context: Context) {
         requireNotNull(client) { "Connect a Matrix account first." }.encryption().recoveryState()
     }
 
+    suspend fun verificationState(): VerificationState = withContext(Dispatchers.IO) {
+        requireNotNull(client) { "Connect a Matrix account first." }.encryption().verificationState()
+    }
+
     suspend fun enableRecovery(): String = withContext(Dispatchers.IO) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
         val progressListener = object : EnableRecoveryProgressListener {
             override fun onUpdate(status: EnableRecoveryProgress) {
-                // The SDK owns backup progress and recovery-key generation.
-                // Never log or persist the returned recovery key.
+                // SDK manages backup progress; never log or persist the generated recovery key.
             }
         }
         active.encryption().enableRecovery(
@@ -353,20 +497,73 @@ class MatrixClientRepository(context: Context) {
     }
 
     suspend fun recoverFromKey(recoveryKey: String) = withContext(Dispatchers.IO) {
-        require(recoveryKey.isNotBlank()) { "Enter your Matrix recovery key." }
+        val trimmed = recoveryKey.trim()
+        require(trimmed.isNotEmpty()) { "Enter your Matrix recovery key." }
         requireNotNull(client) { "Connect a Matrix account first." }
             .encryption()
-            .recover(recoveryKey.trim())
+            .recover(trimmed)
+    }
+
+    suspend fun listDevices(): List<MatrixDeviceInfo> = withContext(Dispatchers.IO) {
+        val session = requireNotNull(activeSession ?: sessionStore.read()) { "Connect a Matrix account first." }
+        deviceApi.listDevices(session.homeserverUrl, session.accessToken, session.deviceId)
+    }
+
+    suspend fun renameDevice(deviceId: String, newName: String) = withContext(Dispatchers.IO) {
+        val session = requireNotNull(activeSession ?: sessionStore.read()) { "Connect a Matrix account first." }
+        deviceApi.renameDevice(session.homeserverUrl, session.accessToken, deviceId, newName)
+    }
+
+    suspend fun deleteDevice(deviceId: String) = withContext(Dispatchers.IO) {
+        val session = requireNotNull(activeSession ?: sessionStore.read()) { "Connect a Matrix account first." }
+        require(deviceId != session.deviceId) { "Use Sign out to remove the current device." }
+        deviceApi.deleteDevice(session.homeserverUrl, session.accessToken, deviceId)
+    }
+
+    suspend fun discoverRtcCapabilities(): MatrixRtcCapability = withContext(Dispatchers.IO) {
+        val active = requireNotNull(client) { "Connect a Matrix account first." }
+        rtcManager.discoverCapabilities(active)
+    }
+
+    suspend fun prepareRoomCall(roomId: String, isVideo: Boolean): MatrixRtcCapability {
+        val active = requireNotNull(client) { "Connect a Matrix account first." }
+        return rtcManager.prepareCall(active, roomId, isVideo)
+    }
+
+    fun pushStatus(): MatrixPushConfig = activePushConfig.copy(
+        firebaseAvailable = pushManager.isFirebaseConfigured(),
+    )
+
+    suspend fun registerPushGateway(gatewayUrl: String, pushToken: String): Boolean {
+        val active = requireNotNull(client) { "Connect a Matrix account first." }
+        val config = MatrixPushConfig(
+            pushGatewayUrl = gatewayUrl.trim(),
+            pushKey = pushToken.trim(),
+            firebaseAvailable = pushManager.isFirebaseConfigured(),
+        )
+        val ok = pushManager.registerHttpPusher(active, config)
+        if (ok) activePushConfig = config.copy(registered = true)
+        return ok
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         val activeSync = syncService
         val activeClient = client
         val activeVerification = verificationController
+        val pushCfg = activePushConfig
+
         syncService = null
         client = null
+        activeSession = null
         verificationController = null
+        activePushConfig = MatrixPushConfig()
         mutableVerificationStatus.value = MatrixVerificationStatus()
+        rtcManager.endOrDismissCall()
+        pushManager.clearDedupCache()
+
+        if (activeClient != null && pushCfg.registered) {
+            runCatching { pushManager.deleteHttpPusher(activeClient, pushCfg) }
+        }
         runCatching { activeVerification?.close() }
         if (activeSync != null) {
             runCatching { activeSync.stop() }
@@ -377,6 +574,7 @@ class MatrixClientRepository(context: Context) {
             runCatching { activeClient.close() }
         }
         sessionStore.clear()
+        mediaManager.clearAllCaches()
         dataDirectory.deleteRecursively()
         cacheDirectory.deleteRecursively()
     }
@@ -398,23 +596,188 @@ class MatrixClientRepository(context: Context) {
         syncService = service
     }
 
-    private fun validateHomeserver(value: String): String {
-        val uri = Uri.parse(value.trim())
-        require(uri.scheme == "https" && !uri.host.isNullOrBlank()) {
-            "Use a valid HTTPS homeserver address, such as https://matrix.org."
-        }
-        return uri.toString().trimEnd('/')
+    private suspend fun loadAccountSummary(active: Client, session: Session): MatrixAccount {
+        val displayName = runCatching { active.displayName() }.getOrNull()
+        val avatarUrl = runCatching { active.cachedAvatarUrl() }.getOrNull()
+        return MatrixAccount(
+            userId = session.userId,
+            homeserver = session.homeserverUrl,
+            deviceId = session.deviceId,
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+        )
     }
 
-    private fun toMessage(item: TimelineItem): MatrixMessage? {
-        val event = item.asEvent() ?: return null
+    private suspend fun toRoomSummary(room: Room): MatrixRoomSummary {
+        val (hasCall, participants) = rtcManager.inspectRoomCall(room)
+        return MatrixRoomSummary(
+            id = room.id(),
+            name = room.displayName()?.takeIf(String::isNotBlank) ?: room.id(),
+            encrypted = runCatching { room.isEncrypted() }.getOrDefault(false),
+            isDirect = runCatching { room.isDirect() }.getOrDefault(false),
+            memberCount = runCatching { room.joinedMembersCount().toLong() }.getOrDefault(0L),
+            hasActiveCall = hasCall,
+            activeCallParticipants = participants,
+        )
+    }
+
+    private fun toMessage(item: TimelineItem, myUserId: String): MatrixMessage? {
+        val event: EventTimelineItem = item.asEvent() ?: return null
         return try {
-            val msgLike = event.content as? TimelineItemContent.MsgLike ?: return null
-            val message = msgLike.content.kind as? MsgLikeKind.Message ?: return null
-            MatrixMessage(event.sender, message.content.body, event.isOwn)
+            val content = event.content as? TimelineItemContent.MsgLike ?: return null
+            val msgLike = content.content
+            val idPair = extractEventIds(event.eventOrTransactionId)
+            val senderName = when (val profile = event.senderProfile) {
+                is ProfileDetails.Ready -> profile.displayName?.takeIf(String::isNotBlank) ?: event.sender
+                else -> event.sender
+            }
+            val timestampMs = event.timestamp.toLong()
+            val (sendStatus, sendError) = mapSendState(event.localSendState)
+            val reactions = event.reactions.map { r ->
+                val senders = r.senders.map { it.senderId }
+                MatrixReaction(
+                    key = r.key,
+                    senderIds = senders,
+                    reactedByMe = myUserId in senders,
+                )
+            }
+            val replyRef = extractReplyRef(msgLike.inReplyTo)
+            val threadSummary = msgLike.threadSummary
+            val threadReplyCount = threadSummary?.let { runCatching { it.numReplies().toInt() }.getOrDefault(0) } ?: 0
+            val threadPreview = threadSummary?.let { extractEmbeddedPreview(it.latestEvent()) }
+
+            val baseId = idPair.first ?: idPair.second ?: "${event.sender}-$timestampMs"
+
+            when (val kind = msgLike.kind) {
+                is MsgLikeKind.Message -> {
+                    val msg = kind.content
+                    val media = extractMediaInfo(msg.msgType, msg.body)
+                    MatrixMessage(
+                        id = baseId,
+                        eventId = idPair.first,
+                        transactionId = idPair.second,
+                        sender = event.sender,
+                        senderDisplayName = senderName,
+                        body = msg.body,
+                        isOwn = event.isOwn,
+                        timestampMs = timestampMs,
+                        isEdited = msg.isEdited,
+                        sendStatus = sendStatus,
+                        sendError = sendError,
+                        canBeRepliedTo = event.canBeRepliedTo && !idPair.first.isNullOrBlank(),
+                        media = media,
+                        reactions = reactions,
+                        replyTo = replyRef,
+                        threadRootId = msgLike.threadRoot,
+                        threadReplyCount = threadReplyCount,
+                        threadLatestPreview = threadPreview,
+                    )
+                }
+                is MsgLikeKind.Redacted -> MatrixMessage(
+                    id = baseId,
+                    eventId = idPair.first,
+                    transactionId = idPair.second,
+                    sender = event.sender,
+                    senderDisplayName = senderName,
+                    body = "Message removed",
+                    isOwn = event.isOwn,
+                    timestampMs = timestampMs,
+                    isRedacted = true,
+                )
+                is MsgLikeKind.UnableToDecrypt -> MatrixMessage(
+                    id = baseId,
+                    eventId = idPair.first,
+                    transactionId = idPair.second,
+                    sender = event.sender,
+                    senderDisplayName = senderName,
+                    body = "Unable to decrypt this message. Verify this device or restore your recovery key.",
+                    isOwn = event.isOwn,
+                    timestampMs = timestampMs,
+                    isUndecryptable = true,
+                )
+                else -> null
+            }
         } finally {
             runCatching { event.destroy() }
         }
+    }
+
+    private fun extractEventIds(id: EventOrTransactionId): Pair<String?, String?> = when (id) {
+        is EventOrTransactionId.EventId -> id.eventId to null
+        is EventOrTransactionId.TransactionId -> null to id.transactionId
+    }
+
+    private fun mapSendState(state: EventSendState?): Pair<MatrixSendStatus, String?> = when (state) {
+        is EventSendState.NotSentYet -> MatrixSendStatus.SENDING to null
+        is EventSendState.SendingFailed -> MatrixSendStatus.FAILED to "Failed to send"
+        is EventSendState.Sent, null -> MatrixSendStatus.SENT to null
+    }
+
+    private fun extractMediaInfo(msgType: MessageType?, fallbackBody: String): MatrixMediaInfo? = when (msgType) {
+        is MessageType.Image -> MatrixMediaInfo(
+            kind = MatrixMediaKind.IMAGE,
+            filename = MatrixValidation.sanitizeFilename(msgType.content.filename ?: fallbackBody, "image"),
+            mimeType = MatrixValidation.normalizeMimeType(msgType.content.info?.mimetype ?: "image/*"),
+            sizeBytes = msgType.content.info?.size?.toLong(),
+            width = msgType.content.info?.width?.toInt(),
+            height = msgType.content.info?.height?.toInt(),
+            source = msgType.content.source,
+            thumbnailSource = msgType.content.info?.thumbnailSource,
+        )
+        is MessageType.Video -> MatrixMediaInfo(
+            kind = MatrixMediaKind.VIDEO,
+            filename = MatrixValidation.sanitizeFilename(msgType.content.filename ?: fallbackBody, "video"),
+            mimeType = MatrixValidation.normalizeMimeType(msgType.content.info?.mimetype ?: "video/mp4"),
+            sizeBytes = msgType.content.info?.size?.toLong(),
+            durationMs = msgType.content.info?.duration?.toMillis(),
+            width = msgType.content.info?.width?.toInt(),
+            height = msgType.content.info?.height?.toInt(),
+            source = msgType.content.source,
+            thumbnailSource = msgType.content.info?.thumbnailSource,
+        )
+        is MessageType.Audio -> MatrixMediaInfo(
+            kind = MatrixMediaKind.AUDIO,
+            filename = MatrixValidation.sanitizeFilename(msgType.content.filename ?: fallbackBody, "audio"),
+            mimeType = MatrixValidation.normalizeMimeType(msgType.content.info?.mimetype ?: "audio/mpeg"),
+            sizeBytes = msgType.content.info?.size?.toLong(),
+            durationMs = msgType.content.info?.duration?.toMillis(),
+            source = msgType.content.source,
+        )
+        is MessageType.File -> MatrixMediaInfo(
+            kind = MatrixMediaKind.FILE,
+            filename = MatrixValidation.sanitizeFilename(msgType.content.filename ?: fallbackBody, "file"),
+            mimeType = MatrixValidation.normalizeMimeType(msgType.content.info?.mimetype ?: "application/octet-stream"),
+            sizeBytes = msgType.content.info?.size?.toLong(),
+            source = msgType.content.source,
+        )
+        else -> null
+    }
+
+    private fun extractReplyRef(inReplyTo: org.matrix.rustcomponents.sdk.InReplyToDetails?): MatrixReplyRef? {
+        if (inReplyTo == null) return null
+        val targetId = runCatching { inReplyTo.eventId() }.getOrNull() ?: return null
+        val embedded = runCatching { inReplyTo.event() }.getOrNull()
+        val preview = when (embedded) {
+            is EmbeddedEventDetails.Ready -> {
+                val sender = when (val p = embedded.senderProfile) {
+                    is ProfileDetails.Ready -> p.displayName?.takeIf(String::isNotBlank) ?: embedded.sender
+                    else -> embedded.sender
+                }
+                val text = ((embedded.content as? TimelineItemContent.MsgLike)?.content?.kind as? MsgLikeKind.Message)
+                    ?.content?.body ?: "Message"
+                return MatrixReplyRef(targetId, sender, text.take(120))
+            }
+            else -> "Replied message"
+        }
+        return MatrixReplyRef(targetId, "", preview)
+    }
+
+    private fun extractEmbeddedPreview(details: EmbeddedEventDetails?): String? = when (details) {
+        is EmbeddedEventDetails.Ready -> {
+            ((details.content as? TimelineItemContent.MsgLike)?.content?.kind as? MsgLikeKind.Message)
+                ?.content?.body?.take(80)
+        }
+        else -> null
     }
 }
 
@@ -443,24 +806,30 @@ private class EncryptedMatrixSessionStore(context: Context) {
 
     fun read(): Session? {
         val stored = preferences.getString("payload", null) ?: return null
-        val parts = stored.split('.', limit = 2)
-        require(parts.size == 2) { "Stored Matrix session data is invalid." }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            getOrCreateKey(),
-            GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)),
-        )
-        val json = JSONObject(String(Base64.decode(parts[1], Base64.NO_WRAP).let(cipher::doFinal), Charsets.UTF_8))
-        return Session(
-            accessToken = json.getString("accessToken"),
-            refreshToken = json.optString("refreshToken").takeIf(String::isNotEmpty),
-            userId = json.getString("userId"),
-            deviceId = json.getString("deviceId"),
-            homeserverUrl = json.getString("homeserverUrl"),
-            oauthData = json.optString("oauthData").takeIf(String::isNotEmpty),
-            slidingSyncVersion = SlidingSyncVersion.valueOf(json.getString("slidingSyncVersion")),
-        )
+        return try {
+            val parts = stored.split('.', limit = 2)
+            require(parts.size == 2) { "Invalid session payload." }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateKey(),
+                GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)),
+            )
+            val json = JSONObject(String(Base64.decode(parts[1], Base64.NO_WRAP).let(cipher::doFinal), Charsets.UTF_8))
+            Session(
+                accessToken = json.getString("accessToken"),
+                refreshToken = json.optString("refreshToken").takeIf(String::isNotEmpty),
+                userId = json.getString("userId"),
+                deviceId = json.getString("deviceId"),
+                homeserverUrl = json.getString("homeserverUrl"),
+                oauthData = json.optString("oauthData").takeIf(String::isNotEmpty),
+                slidingSyncVersion = SlidingSyncVersion.valueOf(json.getString("slidingSyncVersion")),
+            )
+        } catch (_: Throwable) {
+            // Safely drop corrupted or invalidated Keystore ciphertext so the user can sign in cleanly.
+            clear()
+            null
+        }
     }
 
     fun clear() {
