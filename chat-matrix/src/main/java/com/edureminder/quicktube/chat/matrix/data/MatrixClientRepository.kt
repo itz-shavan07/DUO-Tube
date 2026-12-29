@@ -16,6 +16,10 @@ import org.matrix.rustcomponents.sdk.ClientBuilder
 import org.matrix.rustcomponents.sdk.EnableRecoveryProgress
 import org.matrix.rustcomponents.sdk.EnableRecoveryProgressListener
 import org.matrix.rustcomponents.sdk.RecoveryState
+import org.matrix.rustcomponents.sdk.SessionVerificationController
+import org.matrix.rustcomponents.sdk.SessionVerificationControllerDelegate
+import org.matrix.rustcomponents.sdk.SessionVerificationData
+import org.matrix.rustcomponents.sdk.SessionVerificationRequestDetails
 import org.matrix.rustcomponents.sdk.AttachmentKind
 import org.matrix.rustcomponents.sdk.FileInfo
 import org.matrix.rustcomponents.sdk.UploadParameters
@@ -51,6 +55,13 @@ data class MatrixMessage(
     val sender: String,
     val body: String,
     val isOwn: Boolean,
+)
+
+data class MatrixVerificationStatus(
+    val message: String = "Not started",
+    val sasDisplay: String? = null,
+    val senderId: String? = null,
+    val flowId: String? = null,
 )
 
 class MatrixConversation internal constructor(
@@ -113,6 +124,9 @@ class MatrixClientRepository(context: Context) {
 
     @Volatile private var client: Client? = null
     @Volatile private var syncService: SyncService? = null
+    @Volatile private var verificationController: SessionVerificationController? = null
+    private val mutableVerificationStatus = MutableStateFlow(MatrixVerificationStatus())
+    val verificationStatus: StateFlow<MatrixVerificationStatus> = mutableVerificationStatus.asStateFlow()
 
     suspend fun login(homeserver: String, username: String, password: String): MatrixAccount =
         withContext(Dispatchers.IO) {
@@ -213,6 +227,96 @@ class MatrixClientRepository(context: Context) {
         }
     }
 
+    suspend fun startDeviceVerification() = withContext(Dispatchers.IO) {
+        val active = requireNotNull(client) { "Connect a Matrix account first." }
+        verificationController?.let { runCatching { it.close() } }
+        val controller = active.getSessionVerificationController()
+        controller.setDelegate(object : SessionVerificationControllerDelegate {
+            override fun didReceiveVerificationRequest(details: SessionVerificationRequestDetails) {
+                mutableVerificationStatus.value = MatrixVerificationStatus(
+                    message = "Incoming verification request from ${details.senderProfile.displayName ?: details.senderProfile.userId}",
+                    senderId = details.senderProfile.userId,
+                    flowId = details.flowId,
+                )
+            }
+
+            override fun didAcceptVerificationRequest() {
+                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                    message = "Request accepted. Start the SAS comparison."
+                )
+            }
+
+            override fun didStartSasVerification() {
+                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                    message = "Compare the security code on both devices."
+                )
+            }
+
+            override fun didReceiveVerificationData(data: SessionVerificationData) {
+                val display = when (data) {
+                    is SessionVerificationData.Emojis -> data.emojis.joinToString(" ") { it.symbol }
+                    is SessionVerificationData.Decimals -> data.values.joinToString(" ")
+                }
+                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                    message = "Compare this code with the other device.",
+                    sasDisplay = display,
+                )
+                runCatching { data.destroy() }
+            }
+
+            override fun didFail() {
+                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                    message = "Verification failed. Try again."
+                )
+            }
+
+            override fun didCancel() {
+                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                    message = "Verification was cancelled.",
+                    sasDisplay = null,
+                )
+            }
+
+            override fun didFinish() {
+                mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+                    message = "Device verification completed.",
+                    sasDisplay = null,
+                )
+            }
+        })
+        verificationController = controller
+        mutableVerificationStatus.value = MatrixVerificationStatus("Sending verification request…")
+        controller.requestDeviceVerification()
+        mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
+            message = "Verification request sent. Accept it on your other device."
+        )
+    }
+
+    suspend fun acceptIncomingVerification() = withContext(Dispatchers.IO) {
+        val controller = requireNotNull(verificationController) { "No verification request is active." }
+        val status = mutableVerificationStatus.value
+        val sender = requireNotNull(status.senderId) { "No incoming verification request is waiting." }
+        val flow = requireNotNull(status.flowId) { "Verification request is missing its flow ID." }
+        controller.acknowledgeVerificationRequest(sender, flow)
+        controller.acceptVerificationRequest()
+        controller.startSasVerification()
+    }
+
+    suspend fun startSasVerification() = withContext(Dispatchers.IO) {
+        requireNotNull(verificationController) { "Start a verification request first." }
+            .startSasVerification()
+    }
+
+    suspend fun approveVerification() = withContext(Dispatchers.IO) {
+        requireNotNull(verificationController) { "No verification is active." }
+            .approveVerification()
+    }
+
+    suspend fun cancelVerification() = withContext(Dispatchers.IO) {
+        verificationController?.cancelVerification()
+        mutableVerificationStatus.value = MatrixVerificationStatus("Verification cancelled.")
+    }
+
     suspend fun recoveryState(): RecoveryState = withContext(Dispatchers.IO) {
         requireNotNull(client) { "Connect a Matrix account first." }.encryption().recoveryState()
     }
@@ -242,8 +346,12 @@ class MatrixClientRepository(context: Context) {
     suspend fun logout() = withContext(Dispatchers.IO) {
         val activeSync = syncService
         val activeClient = client
+        val activeVerification = verificationController
         syncService = null
         client = null
+        verificationController = null
+        mutableVerificationStatus.value = MatrixVerificationStatus()
+        runCatching { activeVerification?.close() }
         if (activeSync != null) {
             runCatching { activeSync.stop() }
             runCatching { activeSync.close() }
