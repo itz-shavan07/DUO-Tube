@@ -119,6 +119,8 @@ androidx-datastore-preferences-core = { group = "androidx.datastore", name = "da
 androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqlite" }
 vlcj = { group = "uk.co.caprica", name = "vlcj", version.ref = "vlcj" }
 compose-multiplatform-gradle-plugin = { group = "org.jetbrains.compose", name = "compose-gradle-plugin", version.ref = "composeMultiplatform" }
+firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version = "34.12.0" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -130,6 +132,7 @@ kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref 
 android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
 androidx-room = { id = "androidx.room", version.ref = "room" }
+google-services = { id = "com.google.gms.google-services", version = "4.4.4" }
 quicktube-android-application = { id = "quicktube.android.application" }
 quicktube-android-library = { id = "quicktube.android.library" }
 quicktube-android-library-compose = { id = "quicktube.android.library.compose" }
