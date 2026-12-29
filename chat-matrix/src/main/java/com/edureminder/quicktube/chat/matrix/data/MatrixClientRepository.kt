@@ -254,7 +254,7 @@ class MatrixClientRepository(context: Context) {
 
             override fun didReceiveVerificationData(data: SessionVerificationData) {
                 val display = when (data) {
-                    is SessionVerificationData.Emojis -> data.emojis.joinToString(" ") { it.symbol }
+                    is SessionVerificationData.Emojis -> data.emojis.joinToString(" ") { it.symbol() }
                     is SessionVerificationData.Decimals -> data.values.joinToString(" ")
                 }
                 mutableVerificationStatus.value = mutableVerificationStatus.value.copy(
