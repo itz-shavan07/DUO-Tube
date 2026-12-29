@@ -68,12 +68,14 @@ internal fun rememberBasicGestures(
     durationMs: Long,
     f: GestureFeedback,
     onCollapse: (() -> Unit)?,
+    onSwipeUp: (() -> Unit)? = null,
     onTap: () -> Unit,
 ): PlayerGestureHandler {
     val context = LocalContext.current
     val view = LocalView.current
     val tap by rememberUpdatedState(onTap)
     val collapse by rememberUpdatedState(onCollapse)
+    val swipeUp by rememberUpdatedState(onSwipeUp)
     val duration by rememberUpdatedState(durationMs)
     return remember(controller) {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -158,6 +160,8 @@ internal fun rememberBasicGestures(
             }
             override val collapseEnabled get() = collapse != null
             override fun onCollapse() { collapse?.invoke() }
+            override val swipeUpEnabled get() = swipeUp != null
+            override fun onSwipeUp() { swipeUp?.invoke() }
             override fun onGestureEnd() {
                 f.seekPreview?.let { controller.seekTo(it) }
                 f.seekPreview = null

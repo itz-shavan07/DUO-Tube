@@ -128,6 +128,8 @@ fun VideoPlayerBox(
     upNext: UpNext? = null,
     /** The video's caption tracks (the CC button); null when it has none. */
     captions: CaptionMenu? = null,
+    /** Called when the user swipes up in fullscreen (or taps More videos) to browse related videos. */
+    onSwipeUp: (() -> Unit)? = null,
 ) {
     val player by controller.player.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -154,7 +156,7 @@ fun VideoPlayerBox(
     DisposableEffect(activity) {
         onDispose { activity?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = -1f } } }
     }
-    val gestures = rememberBasicGestures(controller, state.durationMs, feedback, onCollapse) {
+    val gestures = rememberBasicGestures(controller, state.durationMs, feedback, onCollapse, onSwipeUp) {
         if (overlayControls) { controlsVisible = !controlsVisible; touch() } else controller.togglePlay()
     }
     val position by rememberPlayerPosition(controller, state)
@@ -285,6 +287,21 @@ fun VideoPlayerBox(
                         Text(ytTime(position), color = Color.White, style = MaterialTheme.typography.labelMedium)
                         Text(" / " + ytTime(state.durationMs), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.weight(1f))
+                        if (fullscreen && onSwipeUp != null) {
+                            Row(
+                                Modifier
+                                    .padding(end = 8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                    .pressable(scaleDown = 0.94f, onClick = { controlsVisible = false; onSwipeUp() })
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text("More videos", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         TopIcon(if (fullscreen) QtIcons.FullscreenExit else QtIcons.Fullscreen, if (fullscreen) "Exit full screen" else "Full screen", onToggleFullscreen)
                     }
                     YtSeekBar(

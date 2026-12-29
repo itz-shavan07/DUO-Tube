@@ -204,15 +204,35 @@ class MatrixClientRepository(context: Context) {
 
     suspend fun login(homeserver: String, username: String, password: String): MatrixAccount =
         withContext(Dispatchers.IO) {
-            val cleanUser = username.trim()
+            val cleanUser = MatrixValidation.normalizeLoginUsername(username)
             require(cleanUser.isNotEmpty()) { "Enter your Matrix ID or username." }
             require(password.isNotEmpty()) { "Enter your password." }
-            val server = MatrixValidation.validateHomeserver(homeserver)
+            val inferred = MatrixValidation.inferHomeserverFromMatrixId(cleanUser)
+            val effectiveHomeserver = if (
+                inferred != null &&
+                (homeserver.isBlank() || homeserver.trim().trimEnd('/').equals("https://matrix.org", ignoreCase = true))
+            ) {
+                inferred
+            } else {
+                homeserver
+            }
+            val server = MatrixValidation.validateHomeserver(effectiveHomeserver)
             dataDirectory.mkdirs()
             cacheDirectory.mkdirs()
 
             val newClient = buildClient(server)
             try {
+                val loginDetails = runCatching { newClient.homeserverLoginDetails() }.getOrNull()
+                if (loginDetails != null) {
+                    val supportsPassword = loginDetails.supportsPasswordLogin()
+                    val supportsBrowser = loginDetails.supportsOauthLogin() || loginDetails.supportsSsoLogin()
+                    runCatching { loginDetails.close() }
+                    if (!supportsPassword && supportsBrowser) {
+                        throw IllegalStateException(
+                            "This homeserver requires browser (SSO/OAuth) sign-in instead of password login.",
+                        )
+                    }
+                }
                 newClient.login(cleanUser, password, "DUO Tube", null)
                 val session = newClient.session()
                 sessionStore.save(session)
@@ -225,7 +245,7 @@ class MatrixClientRepository(context: Context) {
             } catch (error: Throwable) {
                 runCatching { newClient.close() }
                 throw IllegalStateException(
-                    MatrixValidation.sanitizeErrorMessage(error.message, "Matrix sign-in failed."),
+                    MatrixValidation.friendlyLoginError(error.message, server),
                 )
             }
         }

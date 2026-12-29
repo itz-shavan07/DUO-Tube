@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +42,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.edureminder.quicktube.chat.matrix.data.MatrixAccount
@@ -338,6 +342,15 @@ fun MatrixChatScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    var showPassword by remember { mutableStateOf(false) }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { homeserver = "https://matrix.org" }) {
+                                            Text("matrix.org", fontWeight = if (homeserver.contains("matrix.org", true)) FontWeight.Bold else FontWeight.Normal)
+                                        }
+                                        TextButton(onClick = { if (homeserver.contains("matrix.org", true)) homeserver = "https://" }) {
+                                            Text("Custom server")
+                                        }
+                                    }
                                     OutlinedTextField(
                                         value = homeserver,
                                         onValueChange = { homeserver = it },
@@ -351,7 +364,8 @@ fun MatrixChatScreen(
                                         value = username,
                                         onValueChange = { username = it },
                                         modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("Matrix ID or username") },
+                                        label = { Text("Username or @user:matrix.org") },
+                                        placeholder = { Text("yourname") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
                                     )
@@ -362,7 +376,12 @@ fun MatrixChatScreen(
                                         label = { Text("Password") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
-                                        visualTransformation = PasswordVisualTransformation(),
+                                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailingIcon = {
+                                            TextButton(onClick = { showPassword = !showPassword }) {
+                                                Text(if (showPassword) "Hide" else "Show", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        },
                                     )
                                     Button(
                                         enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
@@ -375,7 +394,7 @@ fun MatrixChatScreen(
                                                     account = repository.login(homeserver, username, pw)
                                                     rooms = repository.rooms()
                                                 } catch (failure: Exception) {
-                                                    error = MatrixValidation.sanitizeErrorMessage(failure.message, "Matrix sign-in failed.")
+                                                    error = MatrixValidation.friendlyLoginError(failure.message, homeserver)
                                                 } finally {
                                                     busy = false
                                                 }
@@ -384,6 +403,34 @@ fun MatrixChatScreen(
                                         modifier = Modifier.fillMaxWidth().height(50.dp),
                                         shape = RoundedCornerShape(25.dp),
                                     ) { Text(if (busy) "Signing in…" else "Sign in") }
+                                    OutlinedButton(
+                                        enabled = !busy,
+                                        onClick = {
+                                            val target = MatrixValidation.registrationUrlForHomeserver(homeserver)
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+                                            }.onFailure {
+                                                error = "Could not open browser. Visit $target to create an account."
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                                        shape = RoundedCornerShape(25.dp),
+                                    ) { Text("Create new account") }
+                                    Text(
+                                        "New here? Tap \"Create new account\" to sign up on ${if (homeserver.contains("matrix.org", true)) "account.matrix.org" else "Element"}, then come back and Sign in. If your matrix.org account uses Google/Apple/GitHub, set a password in account settings first.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://account.matrix.org/account/")))
+                                            }.onFailure {
+                                                error = "Open https://account.matrix.org/account/ in your browser."
+                                            }
+                                        },
+                                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    ) { Text("Manage account / Set password") }
                                 }
                             }
                         }

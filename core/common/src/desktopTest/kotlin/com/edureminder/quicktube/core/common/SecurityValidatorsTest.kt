@@ -35,6 +35,8 @@ class SecurityValidatorsTest {
     fun mediaUriAllowListRespectsCallerTrust() {
         assertTrue(SecurityValidators.isAllowedMediaUri("file:///storage/emulated/0/Download/DUO/video.mp4", trustedCaller = true))
         assertTrue(SecurityValidators.isAllowedMediaUri("content://media/external/video/media/1", trustedCaller = true))
+        assertTrue(SecurityValidators.isAllowedMediaUri("qtaudio://stream?url=https%3A%2F%2Fyoutube.com%2Fwatch%3Fv%3Dabc", trustedCaller = true))
+        assertFalse(SecurityValidators.isAllowedMediaUri("qtaudio://stream?url=https%3A%2F%2Fyoutube.com%2Fwatch%3Fv%3Dabc", trustedCaller = false))
         assertTrue(SecurityValidators.isAllowedMediaUri("https://cdn.example/video.mp4", trustedCaller = false))
         assertFalse(SecurityValidators.isAllowedMediaUri("file:///data/data/com.savan5685k.duo/files/vault/secret.mp4", trustedCaller = false))
         assertFalse(SecurityValidators.isAllowedMediaUri("content://com.savan5685k.duo.files/secret", trustedCaller = false))

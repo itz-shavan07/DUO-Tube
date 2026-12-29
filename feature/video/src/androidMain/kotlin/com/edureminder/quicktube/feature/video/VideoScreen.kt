@@ -70,10 +70,23 @@ import com.edureminder.quicktube.core.ui.Avatar
 import com.edureminder.quicktube.core.ui.ErrorBox
 import com.edureminder.quicktube.core.ui.FooterLoading
 import com.edureminder.quicktube.core.ui.LoadingBox
+import com.edureminder.quicktube.core.ui.Thumbnail
+import com.edureminder.quicktube.core.ui.VideoFeedCard
 import com.edureminder.quicktube.core.designsystem.shimmer
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import com.edureminder.quicktube.core.ui.MediaRow
 import com.edureminder.quicktube.core.ui.OnNearEnd
 import org.koin.compose.koinInject
@@ -164,10 +177,116 @@ fun VideoScreen(
         },
     )
 
+    var showFullscreenRelated by remember { mutableStateOf(false) }
+    val fullscreenRelated = (details as? LoadState.Success)?.data?.related.orEmpty()
     if (fullscreen) {
-        VideoPlayerBox(vm.player, playback, Modifier.fillMaxSize(), fullscreen = true, onToggleFullscreen = { fullscreen = false },
-            onCollapse = { leave(toPip = true) }, showPrevNext = false, onRetry = vm::retry, options = playerOptions, onPip = { leave(toPip = true) },
-            quality = qualityMenu, autoplay = autoplayOn, onAutoplayChange = onAutoplay, onNext = nextVideo, upNext = upNext, captions = captionMenu)
+        BackHandler(showFullscreenRelated) { showFullscreenRelated = false }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            VideoPlayerBox(
+                vm.player,
+                playback,
+                Modifier.fillMaxSize(),
+                fullscreen = true,
+                onToggleFullscreen = { showFullscreenRelated = false; fullscreen = false },
+                onCollapse = { leave(toPip = true) },
+                showPrevNext = false,
+                onRetry = vm::retry,
+                options = playerOptions,
+                onPip = { leave(toPip = true) },
+                quality = qualityMenu,
+                autoplay = autoplayOn,
+                onAutoplayChange = onAutoplay,
+                onNext = nextVideo,
+                upNext = upNext,
+                captions = captionMenu,
+                onSwipeUp = if (fullscreenRelated.isNotEmpty()) { { showFullscreenRelated = true } } else null,
+            )
+            AnimatedVisibility(
+                visible = showFullscreenRelated && fullscreenRelated.isNotEmpty(),
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            ) {
+                var dragDown by remember { mutableStateOf(0f) }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.96f))))
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (dragDown > 80f) showFullscreenRelated = false
+                                    dragDown = 0f
+                                },
+                                onDragCancel = { dragDown = 0f },
+                                onVerticalDrag = { _, delta -> if (delta > 0f) dragDown += delta },
+                            )
+                        }
+                        .navigationBarsPadding()
+                        .padding(top = 24.dp, bottom = 14.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("More videos", color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { showFullscreenRelated = false }) {
+                            Text("Close", color = Color.White.copy(alpha = 0.85f))
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(fullscreenRelated, key = { it.url }) { r ->
+                            Column(
+                                Modifier
+                                    .width(204.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        showFullscreenRelated = false
+                                        onPlayNext(r)
+                                    },
+                            ) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+                                    Thumbnail(r.thumbnail, Modifier.fillMaxSize(), corner = 12)
+                                    if (r.durationSec > 0) {
+                                        Text(
+                                            Format.duration(r.durationSec),
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(6.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.Black.copy(alpha = 0.78f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    r.title,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                                Text(
+                                    r.uploader,
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         return
     }
 
@@ -177,7 +296,7 @@ fun VideoScreen(
         Box(Modifier.readableWidth(960.dp).heightIn(max = 540.dp).aspectRatio(16f / 9f).background(Color.Black)) {
             if (details is LoadState.Success) {
                 VideoPlayerBox(vm.player, playback, Modifier.fillMaxSize(), onToggleFullscreen = { fullscreen = true },
-                    onCollapse = { leave() }, showPrevNext = false, onRetry = vm::retry, options = playerOptions, onPip = { leave(toPip = true) },
+                    onCollapse = { leave(toPip = true) }, showPrevNext = false, onRetry = vm::retry, options = playerOptions, onPip = { leave(toPip = true) },
                     quality = qualityMenu, autoplay = autoplayOn, onAutoplayChange = onAutoplay, onNext = nextVideo, upNext = upNext, captions = captionMenu)
             } else if (details is LoadState.Loading) PlayerLoading(previewThumbnail)
             IconButton(onClick = { leave() }, modifier = Modifier.align(Alignment.TopStart)) {
@@ -421,7 +540,12 @@ fun VideoScreen(
                         else -> v.related
                     }
                     items(filteredRelated, key = { it.url }) { r ->
-                        MediaRow(r, onClick = { onOpen(r) }, onDownload = { sheet.open(r) })
+                        VideoFeedCard(
+                            item = r,
+                            onClick = { onOpen(r) },
+                            onDownload = { sheet.open(r) },
+                            onChannel = r.uploaderUrl?.let { chUrl -> { onChannel(chUrl) } },
+                        )
                     }
                 }
                 if (showAbout) AboutSheet(v, vm, onDismiss = { showAbout = false }, onChannel = onChannel)
