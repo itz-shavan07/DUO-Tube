@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,6 +59,9 @@ fun MatrixChatScreen(onBack: () -> Unit) {
     var rooms by remember { mutableStateOf<List<MatrixRoomSummary>>(emptyList()) }
     var conversation by remember { mutableStateOf<MatrixConversation?>(null) }
     var messages by remember { mutableStateOf<List<MatrixMessage>>(emptyList()) }
+    var recoveryKey by remember { mutableStateOf<String?>(null) }
+    var recoveryInput by remember { mutableStateOf("") }
+    var recoveryStateLabel by remember { mutableStateOf("Unknown") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -106,6 +110,20 @@ fun MatrixChatScreen(onBack: () -> Unit) {
             error = failure.message ?: "Could not restore the Matrix session."
         } finally {
             busy = false
+        }
+    }
+
+    LaunchedEffect(account) {
+        if (account != null) {
+            try {
+                recoveryStateLabel = repository.recoveryState().name.lowercase()
+            } catch (failure: Exception) {
+                recoveryStateLabel = "Unavailable"
+            }
+        } else {
+            recoveryStateLabel = "Unknown"
+            recoveryKey = null
+            recoveryInput = ""
         }
     }
 
@@ -238,6 +256,73 @@ fun MatrixChatScreen(onBack: () -> Unit) {
                             }
                         },
                     ) { Text("Sign out") }
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Encryption key backup", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Backup status: $recoveryStateLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = null
+                                    recoveryKey = null
+                                    try {
+                                        recoveryKey = repository.enableRecovery()
+                                        recoveryStateLabel = repository.recoveryState().name.lowercase()
+                                    } catch (failure: Exception) {
+                                        error = failure.message ?: "Could not create an encryption recovery key."
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                        ) { Text("Create recovery key") }
+                        recoveryKey?.let { key ->
+                            Text(
+                                "Save this key securely. It is shown only now; DUO does not store it. Never share it with anyone.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            SelectionContainer { Text(key, style = MaterialTheme.typography.bodyMedium) }
+                        }
+                        OutlinedTextField(
+                            value = recoveryInput,
+                            onValueChange = { recoveryInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Existing recovery key") },
+                            singleLine = true,
+                        )
+                        TextButton(
+                            enabled = !busy && recoveryInput.isNotBlank(),
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = null
+                                    try {
+                                        repository.recoverFromKey(recoveryInput)
+                                        recoveryInput = ""
+                                        recoveryStateLabel = repository.recoveryState().name.lowercase()
+                                    } catch (failure: Exception) {
+                                        error = failure.message ?: "Could not restore encryption keys."
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                        ) { Text("Restore encryption keys") }
+                    }
                 }
                 if (rooms.isEmpty()) {
                     Text(
