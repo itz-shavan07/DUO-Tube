@@ -525,9 +525,18 @@ class MatrixClientRepository(context: Context) {
         rtcManager.discoverCapabilities(active)
     }
 
-    suspend fun prepareRoomCall(roomId: String, isVideo: Boolean): MatrixRtcCapability {
+    suspend fun prepareRoomCall(roomId: String, roomTitle: String = "", isVideo: Boolean) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
-        return rtcManager.prepareCall(active, roomId, isVideo)
+        val room = active.rooms().firstOrNull { it.id() == roomId }
+            ?: throw IllegalStateException("Open the room before starting a call.")
+        val displayTitle = roomTitle.ifBlank { runCatching { room.displayName() }.getOrNull().orEmpty().ifBlank { "Private Call" } }
+        rtcManager.startOrJoinCall(
+            client = active,
+            room = room,
+            roomId = roomId,
+            roomTitle = displayTitle,
+            isVideo = isVideo,
+        )
     }
 
     fun pushStatus(): MatrixPushConfig = activePushConfig.copy(

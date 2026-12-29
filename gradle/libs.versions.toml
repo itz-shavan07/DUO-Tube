@@ -121,6 +121,7 @@ vlcj = { group = "uk.co.caprica", name = "vlcj", version.ref = "vlcj" }
 compose-multiplatform-gradle-plugin = { group = "org.jetbrains.compose", name = "compose-gradle-plugin", version.ref = "composeMultiplatform" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version = "34.12.0" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
+livekit-android = { group = "io.livekit", name = "livekit-android", version = "2.29.2" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
