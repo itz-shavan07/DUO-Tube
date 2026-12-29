@@ -298,6 +298,20 @@ fun MatrixChatScreen(onBack: () -> Unit) {
                                 },
                             ) { Text("Confirm codes match") }
                         }
+                        if (verificationStatus.message.contains("Request accepted", ignoreCase = true)) {
+                            TextButton(
+                                enabled = !busy,
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        error = null
+                                        try { repository.startSasVerification() }
+                                        catch (failure: Exception) { error = failure.message ?: "Could not start code comparison." }
+                                        finally { busy = false }
+                                    }
+                                },
+                            ) { Text("Start code comparison") }
+                        }
                         if (verificationStatus.senderId != null) {
                             TextButton(
                                 enabled = !busy,
