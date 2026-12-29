@@ -169,6 +169,22 @@ class MatrixClientRepository(context: Context) {
         }
     }
 
+    suspend fun joinRoom(roomIdOrAlias: String): MatrixRoomSummary = withContext(Dispatchers.IO) {
+        val value = roomIdOrAlias.trim()
+        require(value.isNotEmpty()) { "Enter a Matrix room ID or alias." }
+        val active = requireNotNull(client) { "Connect a Matrix account first." }
+        val joined = active.joinRoomByIdOrAlias(value, emptyList())
+        try {
+            MatrixRoomSummary(
+                id = joined.id(),
+                name = joined.displayName()?.takeIf(String::isNotBlank) ?: joined.id(),
+                encrypted = joined.isEncrypted(),
+            )
+        } finally {
+            runCatching { joined.close() }
+        }
+    }
+
     suspend fun rooms(): List<MatrixRoomSummary> = withContext(Dispatchers.IO) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
         active.rooms().map { room ->
