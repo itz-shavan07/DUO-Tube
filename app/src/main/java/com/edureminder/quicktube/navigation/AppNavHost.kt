@@ -1,5 +1,6 @@
 package com.edureminder.quicktube.navigation
 
+import com.edureminder.quicktube.chat.matrix.ui.MatrixChatScreen
 import com.edureminder.quicktube.core.designsystem.QtTransitions
 import com.edureminder.quicktube.core.designsystem.icon.QtIcons
 import com.edureminder.quicktube.core.designsystem.icon.BrandIcons
@@ -290,9 +291,11 @@ fun AppNavHost(nav: NavHostController) {
                         largeFiles = { nav.navigate(LargeFilesRoute) },
                         region = { nav.navigate(LanguageRoute) },
                         about = { nav.navigate(AboutRoute) },
+                        matrixChat = { nav.navigate(MatrixChatRoute) },
                     ),
                 )
             }
+            composable<MatrixChatRoute> { MatrixChatScreen(onBack = nav::popBackStack) }
             composable<DownloadSettingsRoute> { DownloadSettingsScreen(nav::popBackStack) }
             composable<PlayerSettingsRoute> { PlayerSettingsScreen(nav::popBackStack) }
             composable<NotificationSettingsRoute> { NotificationSettingsScreen(nav::popBackStack) }

@@ -95,6 +95,7 @@ android {
 }
 
 dependencies {
+    implementation(projects.chatMatrix)
     implementation(projects.core.model)
     implementation(projects.core.common)
     implementation(projects.core.designsystem)

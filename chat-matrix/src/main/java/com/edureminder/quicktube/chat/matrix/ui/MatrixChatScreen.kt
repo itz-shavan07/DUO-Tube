@@ -1,0 +1,727 @@
+package com.edureminder.quicktube.chat.matrix.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.edureminder.quicktube.chat.matrix.data.MatrixAccount
+import com.edureminder.quicktube.chat.matrix.data.MatrixCallState
+import com.edureminder.quicktube.chat.matrix.data.MatrixClientRepository
+import com.edureminder.quicktube.chat.matrix.data.MatrixConversation
+import com.edureminder.quicktube.chat.matrix.data.MatrixMediaDownloadState
+import com.edureminder.quicktube.chat.matrix.data.MatrixMessage
+import com.edureminder.quicktube.chat.matrix.data.MatrixModelHelpers
+import com.edureminder.quicktube.chat.matrix.data.MatrixReaction
+import com.edureminder.quicktube.chat.matrix.data.MatrixRoomSummary
+import com.edureminder.quicktube.chat.matrix.data.MatrixSendStatus
+import com.edureminder.quicktube.chat.matrix.data.MatrixUploadProgress
+import com.edureminder.quicktube.chat.matrix.data.MatrixValidation
+import com.edureminder.quicktube.chat.matrix.data.MatrixVerificationStatus
+import com.edureminder.quicktube.chat.matrix.security.enableChatWindowProtection
+import com.edureminder.quicktube.chat.matrix.security.restoreChatWindowProtection
+import com.edureminder.quicktube.core.designsystem.Badge
+import com.edureminder.quicktube.core.designsystem.GlassCard
+import com.edureminder.quicktube.core.designsystem.IconTile
+import com.edureminder.quicktube.core.designsystem.QtGlassBackdrop
+import com.edureminder.quicktube.core.designsystem.QtGlassIntensity
+import com.edureminder.quicktube.core.designsystem.QtIconButton
+import com.edureminder.quicktube.core.designsystem.QtIconStyle
+import com.edureminder.quicktube.core.designsystem.QtTopBar
+import com.edureminder.quicktube.core.designsystem.icon.QtIcons
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+fun MatrixChatScreen(
+    onBack: () -> Unit,
+    initialRoomId: String? = null,
+) {
+    val repository: MatrixClientRepository = koinInject()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // Apply FLAG_SECURE while Private Chat is visible and restore previous window state on exit.
+    DisposableEffect(context) {
+        val activity = context.findActivity()
+        val wasSecure = activity?.enableChatWindowProtection() ?: false
+        onDispose { activity?.restoreChatWindowProtection(wasSecure) }
+    }
+
+    var homeserver by remember { mutableStateOf("https://matrix.org") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var account by remember { mutableStateOf<MatrixAccount?>(null) }
+    var rooms by remember { mutableStateOf<List<MatrixRoomSummary>>(emptyList()) }
+    var roomSearch by remember { mutableStateOf("") }
+    var joinRoomInput by remember { mutableStateOf("") }
+    var showAccountDevices by remember { mutableStateOf(false) }
+
+    var conversation by remember { mutableStateOf<MatrixConversation?>(null) }
+    var threadConversation by remember { mutableStateOf<MatrixConversation?>(null) }
+    var messages by remember { mutableStateOf<List<MatrixMessage>>(emptyList()) }
+    var uploadProgress by remember { mutableStateOf<MatrixUploadProgress?>(null) }
+
+    var verificationStatus by remember { mutableStateOf(MatrixVerificationStatus()) }
+    var callState by remember { mutableStateOf<MatrixCallState>(MatrixCallState.Idle) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    var draft by remember { mutableStateOf("") }
+    var replyTarget by remember { mutableStateOf<MatrixMessage?>(null) }
+    var actionTarget by remember { mutableStateOf<MatrixMessage?>(null) }
+    var inspectReaction by remember { mutableStateOf<MatrixReaction?>(null) }
+    val downloadStates = remember { mutableStateMapOf<String, MatrixMediaDownloadState>() }
+
+    val activeConversation = threadConversation ?: conversation
+
+    val attachmentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null && activeConversation != null) {
+            val replyId = replyTarget?.eventId
+            scope.launch {
+                error = null
+                try {
+                    activeConversation.sendAttachmentFromUri(uri, inReplyToEventId = replyId)
+                    replyTarget = null
+                } catch (failure: Exception) {
+                    error = MatrixValidation.sanitizeErrorMessage(failure.message, "Attachment could not be sent.")
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        busy = true
+        try {
+            account = repository.restoreSession()
+            if (account != null) {
+                rooms = repository.rooms()
+                if (!initialRoomId.isNullOrBlank()) {
+                    conversation = runCatching { repository.openRoom(initialRoomId) }.getOrNull()
+                }
+            }
+        } catch (failure: Exception) {
+            error = MatrixValidation.sanitizeErrorMessage(failure.message, "Could not restore the Matrix session.")
+        } finally {
+            busy = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        repository.verificationStatus.collect { verificationStatus = it }
+    }
+    LaunchedEffect(Unit) {
+        repository.callState.collect { callState = it }
+    }
+
+    LaunchedEffect(activeConversation) {
+        messages = emptyList()
+        uploadProgress = null
+        activeConversation?.let { active ->
+            launch { active.messages.collect { messages = it } }
+            launch { active.uploadProgress.collect { uploadProgress = it } }
+        }
+    }
+
+    DisposableEffect(conversation) {
+        onDispose { conversation?.close() }
+    }
+    DisposableEffect(threadConversation) {
+        onDispose { threadConversation?.close() }
+    }
+
+    fun handleBack() {
+        when {
+            threadConversation != null -> {
+                threadConversation = null
+                replyTarget = null
+                draft = ""
+            }
+            conversation != null -> {
+                conversation = null
+                replyTarget = null
+                draft = ""
+            }
+            showAccountDevices -> showAccountDevices = false
+            else -> onBack()
+        }
+    }
+
+    BackHandler(onBack = ::handleBack)
+
+    QtGlassBackdrop(tint = MaterialTheme.colorScheme.primary) {
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            when {
+                busy && account == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator()
+                        Text("Connecting to Matrix…", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                account == null -> {
+                    Column(
+                        Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        QtTopBar("Private Chat", onBack, subtitle = "Matrix · End-to-end encrypted")
+                        if (error != null) ErrorBanner(error.orEmpty()) { error = null }
+                        GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.ELEVATED) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Connect your Matrix account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Your password is only sent once over HTTPS to sign in and is never stored. Your session is encrypted with Android Keystore.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = homeserver,
+                                    onValueChange = { homeserver = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Homeserver URL (HTTPS)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                )
+                                OutlinedTextField(
+                                    value = username,
+                                    onValueChange = { username = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Matrix ID or username") },
+                                    singleLine = true,
+                                )
+                                OutlinedTextField(
+                                    value = password,
+                                    onValueChange = { password = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Password") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                )
+                                Button(
+                                    enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
+                                    onClick = {
+                                        val pw = password
+                                        password = ""
+                                        scope.launch {
+                                            busy = true; error = null
+                                            try {
+                                                account = repository.login(homeserver, username, pw)
+                                                rooms = repository.rooms()
+                                            } catch (failure: Exception) {
+                                                error = MatrixValidation.sanitizeErrorMessage(failure.message, "Matrix sign-in failed.")
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(if (busy) "Signing in…" else "Sign in") }
+                            }
+                        }
+                    }
+                }
+
+                showAccountDevices -> MatrixAccountDevicesScreen(
+                    account = account!!,
+                    repository = repository,
+                    verificationStatus = verificationStatus,
+                    onBack = { showAccountDevices = false },
+                    onSignedOut = {
+                        conversation = null
+                        threadConversation = null
+                        account = null
+                        rooms = emptyList()
+                        downloadStates.clear()
+                        showAccountDevices = false
+                    },
+                )
+
+                activeConversation == null -> {
+                    val filteredRooms = remember(rooms, roomSearch) {
+                        val q = roomSearch.trim().lowercase()
+                        if (q.isEmpty()) rooms else rooms.filter { it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
+                    }
+                    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        QtTopBar(
+                            title = "Private Chat",
+                            onBack = onBack,
+                            subtitle = account?.userId,
+                            actions = {
+                                QtIconButton(QtIcons.Refresh, "Refresh rooms", onClick = {
+                                    scope.launch {
+                                        busy = true; error = null
+                                        try { rooms = repository.rooms() }
+                                        catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not load rooms.") }
+                                        finally { busy = false }
+                                    }
+                                }, style = QtIconStyle.GLASS)
+                                QtIconButton(QtIcons.AccountCircle, "Account & Devices", onClick = { showAccountDevices = true }, style = QtIconStyle.GLASS)
+                            },
+                        )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (error != null) item { ErrorBanner(error.orEmpty()) { error = null } }
+                            if (verificationStatus.senderId != null) {
+                                item {
+                                    GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.ELEVATED, tint = MaterialTheme.colorScheme.primary) {
+                                        Row(
+                                            Modifier.fillMaxWidth().clickable { showAccountDevices = true }.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(QtIcons.Shield, null, tint = MaterialTheme.colorScheme.primary)
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Incoming device verification", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Text("Tap to review and compare security codes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Icon(QtIcons.ChevronRight, null)
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = joinRoomInput,
+                                        onValueChange = { joinRoomInput = it },
+                                        modifier = Modifier.weight(1f),
+                                        label = { Text("Join room ID or alias") },
+                                        placeholder = { Text("#room:matrix.org") },
+                                        singleLine = true,
+                                    )
+                                    Button(
+                                        enabled = !busy && joinRoomInput.isNotBlank(),
+                                        onClick = {
+                                            scope.launch {
+                                                busy = true; error = null
+                                                try {
+                                                    val joined = repository.joinRoom(joinRoomInput)
+                                                    rooms = (rooms.filterNot { it.id == joined.id } + joined).sortedBy { it.name.lowercase() }
+                                                    joinRoomInput = ""
+                                                } catch (f: Exception) {
+                                                    error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not join room.")
+                                                } finally { busy = false }
+                                            }
+                                        },
+                                    ) { Text("Join") }
+                                }
+                            }
+                            if (rooms.size > 3) {
+                                item {
+                                    OutlinedTextField(
+                                        value = roomSearch,
+                                        onValueChange = { roomSearch = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        placeholder = { Text("Filter rooms") },
+                                        singleLine = true,
+                                    )
+                                }
+                            }
+                            if (filteredRooms.isEmpty()) {
+                                item {
+                                    GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.SUBTLE) {
+                                        Text(
+                                            if (busy) "Syncing rooms…" else if (rooms.isEmpty()) "No joined rooms yet. Join a room by ID/alias above or tap Refresh." else "No rooms match your filter.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(18.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(filteredRooms, key = { it.id }) { room ->
+                                    GlassCard(
+                                        Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                                            scope.launch {
+                                                busy = true; error = null
+                                                try { conversation = repository.openRoom(room.id) }
+                                                catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not open room.") }
+                                                finally { busy = false }
+                                            }
+                                        },
+                                        intensity = QtGlassIntensity.REGULAR,
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            IconTile(if (room.encrypted) QtIcons.Lock else QtIcons.Public, tint = if (room.encrypted) Color(0xFF2FCB7A) else MaterialTheme.colorScheme.primary, size = 42.dp)
+                                            Column(Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(room.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                                    if (room.hasActiveCall) Badge("Call", color = Color(0xFF2FCB7A))
+                                                }
+                                                Text(
+                                                    buildString {
+                                                        append(if (room.encrypted) "Encrypted" else "Unencrypted")
+                                                        if (room.memberCount > 0) append(" · ${room.memberCount} members")
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Icon(QtIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    val current = activeConversation
+                    val inThread = threadConversation != null
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(messages.size) {
+                        if (messages.isNotEmpty()) {
+                            runCatching { listState.animateScrollToItem(messages.lastIndex) }
+                        }
+                    }
+                    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+                        QtTopBar(
+                            title = if (inThread) "Thread" else current.roomName,
+                            onBack = ::handleBack,
+                            subtitle = if (current.isEncrypted) "End-to-end encrypted" else "Unencrypted room",
+                            actions = {
+                                if (!inThread) {
+                                    QtIconButton(QtIcons.HeadsetMic, "Voice call", onClick = {
+                                        scope.launch { repository.prepareRoomCall(current.roomId, isVideo = false) }
+                                    }, style = QtIconStyle.GLASS)
+                                    QtIconButton(QtIcons.Videocam, "Video call", onClick = {
+                                        scope.launch { repository.prepareRoomCall(current.roomId, isVideo = true) }
+                                    }, style = QtIconStyle.GLASS)
+                                }
+                            },
+                        )
+
+                        if (error != null) ErrorBanner(error.orEmpty(), Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { error = null }
+
+                        if (callState is MatrixCallState.InfrastructureRequired) {
+                            val info = callState as MatrixCallState.InfrastructureRequired
+                            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), intensity = QtGlassIntensity.REGULAR, tint = MaterialTheme.colorScheme.primary) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(info.reason, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { repository.rtcManager.endOrDismissCall() }) { Text("Dismiss") }
+                                }
+                            }
+                        }
+
+                        if (uploadProgress != null) {
+                            val up = uploadProgress!!
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${up.statusText} · ${up.filename}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
+                            }
+                        }
+
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            item(key = "load-more") {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    TextButton(onClick = {
+                                        scope.launch { runCatching { current.loadMoreHistory() } }
+                                    }) { Text("Load earlier messages") }
+                                }
+                            }
+                            items(messages, key = { it.id }) { msg ->
+                                MessageBubble(
+                                    message = msg,
+                                    inThread = inThread,
+                                    downloadState = downloadStates[msg.id] ?: MatrixMediaDownloadState.Idle,
+                                    onLongPress = { actionTarget = msg },
+                                    onToggleReaction = { emoji ->
+                                        scope.launch {
+                                            try { current.toggleReaction(msg, emoji) }
+                                            catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not update reaction.") }
+                                        }
+                                    },
+                                    onInspectReaction = { r -> inspectReaction = r; actionTarget = msg },
+                                    onOpenThread = {
+                                        val rootId = msg.threadRootId ?: msg.eventId ?: return@MessageBubble
+                                        scope.launch {
+                                            try { threadConversation = current.openThread(rootId) }
+                                            catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not open thread.") }
+                                        }
+                                    },
+                                    onDownloadMedia = {
+                                        val media = msg.media ?: return@MessageBubble
+                                        downloadStates[msg.id] = MatrixMediaDownloadState.Loading()
+                                        scope.launch {
+                                            try {
+                                                val file = current.downloadMedia(media)
+                                                downloadStates[msg.id] = MatrixMediaDownloadState.Ready(file.absolutePath, media.mimeType)
+                                            } catch (f: Exception) {
+                                                downloadStates[msg.id] = MatrixMediaDownloadState.Failed(
+                                                    MatrixValidation.sanitizeErrorMessage(f.message, "Download failed."),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onRequestThumbnail = { src -> current.downloadThumbnail(src) },
+                                )
+                            }
+                        }
+
+                        // Reply preview banner
+                        replyTarget?.let { target ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Replying to ${target.senderDisplayName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text(target.body.ifBlank { target.media?.filename ?: "Attachment" }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                QtIconButton(QtIcons.Close, "Cancel reply", onClick = { replyTarget = null }, size = 32.dp, iconSize = 16.dp)
+                            }
+                        }
+
+                        // Composer
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            QtIconButton(
+                                QtIcons.Add,
+                                "Attach media or file",
+                                onClick = { attachmentPicker.launch("*/*") },
+                                style = QtIconStyle.GLASS,
+                                size = 42.dp,
+                            )
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { draft = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text(if (inThread) "Reply in thread…" else "Message") },
+                                maxLines = 4,
+                                shape = RoundedCornerShape(24.dp),
+                            )
+                            Button(
+                                enabled = draft.isNotBlank() && uploadProgress == null,
+                                onClick = {
+                                    val text = draft
+                                    val replyId = replyTarget?.eventId
+                                    draft = ""
+                                    replyTarget = null
+                                    scope.launch {
+                                        try { current.send(text, replyToEventId = replyId) }
+                                        catch (f: Exception) {
+                                            error = MatrixValidation.sanitizeErrorMessage(f.message, "Message could not be sent.")
+                                            draft = text
+                                        }
+                                    }
+                                },
+                            ) { Text("Send") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    actionTarget?.let { target ->
+        if (inspectReaction == null) {
+            MatrixMessageActionsSheet(
+                message = target,
+                inThread = threadConversation != null,
+                onReact = { emoji ->
+                    scope.launch {
+                        try { activeConversation?.toggleReaction(target, emoji) }
+                        catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not update reaction.") }
+                    }
+                },
+                onReply = { replyTarget = target },
+                onOpenThread = {
+                    val rootId = target.threadRootId ?: target.eventId ?: return@MatrixMessageActionsSheet
+                    scope.launch {
+                        try { threadConversation = conversation?.openThread(rootId) }
+                        catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not open thread.") }
+                    }
+                },
+                onDismiss = { actionTarget = null },
+            )
+        }
+    }
+
+    inspectReaction?.let { reaction ->
+        val msg = actionTarget
+        MatrixReactionParticipantsDialog(
+            reaction = reaction,
+            onToggleOwn = {
+                if (msg != null) {
+                    scope.launch {
+                        runCatching { activeConversation?.toggleReaction(msg, reaction.key) }
+                    }
+                }
+            },
+            onDismiss = {
+                inspectReaction = null
+                actionTarget = null
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessageBubble(
+    message: MatrixMessage,
+    inThread: Boolean,
+    downloadState: MatrixMediaDownloadState,
+    onLongPress: () -> Unit,
+    onToggleReaction: (String) -> Unit,
+    onInspectReaction: (MatrixReaction) -> Unit,
+    onOpenThread: () -> Unit,
+    onDownloadMedia: () -> Unit,
+    onRequestThumbnail: suspend (org.matrix.rustcomponents.sdk.MediaSource) -> ByteArray?,
+) {
+    val bg = when {
+        message.isRedacted -> MaterialTheme.colorScheme.surfaceContainerLow
+        message.isUndecryptable -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+        message.isOwn -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (message.isOwn) Alignment.End else Alignment.Start,
+    ) {
+        Box(
+            Modifier.widthIn(max = 310.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(bg)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = { if (!message.isRedacted && !message.isUndecryptable) onLongPress() },
+                )
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!message.isOwn) {
+                    Text(message.senderDisplayName, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                }
+                message.replyTo?.let { MatrixReplyQuote(it) }
+                if (message.media != null && !message.isRedacted && !message.isUndecryptable) {
+                    MatrixMediaBubbleContent(
+                        media = message.media,
+                        caption = message.body,
+                        downloadState = downloadState,
+                        onRequestDownload = onDownloadMedia,
+                        onRequestThumbnail = onRequestThumbnail,
+                    )
+                } else {
+                    Text(
+                        message.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (message.isUndecryptable) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (message.isEdited) {
+                        Text("edited", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val ts = MatrixModelHelpers.formatTimestamp(message.timestampMs)
+                    if (ts.isNotEmpty()) {
+                        Text(ts, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    when (message.sendStatus) {
+                        MatrixSendStatus.SENDING -> Text("Sending…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        MatrixSendStatus.FAILED -> Text("Failed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        MatrixSendStatus.SENT -> Unit
+                    }
+                }
+            }
+        }
+        MatrixReactionRow(message.reactions, onToggle = onToggleReaction, onInspect = onInspectReaction)
+        if (!inThread && message.threadReplyCount > 0) {
+            MatrixThreadBadge(message.threadReplyCount, message.threadLatestPreview, onClick = onOpenThread)
+        }
+    }
+}
+
+@Composable
+private fun ErrorBanner(message: String, modifier: Modifier = Modifier, onDismiss: () -> Unit) {
+    GlassCard(modifier.fillMaxWidth(), intensity = QtGlassIntensity.REGULAR, tint = MaterialTheme.colorScheme.error) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onDismiss) { Text("Dismiss") }
+        }
+    }
+}

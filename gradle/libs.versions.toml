@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.10"
+kotlin = "2.4.21"
 ksp = "2.3.12"
 coreKtx = "1.19.1"
 junit = "4.13.2"
@@ -19,9 +19,10 @@ room = "2.8.5"
 datastore = "1.3.0"
 koin = "4.2.2"
 coil = "3.6.3"
+matrixSdk = "26.11.17"
 okhttp = "5.5.1"
 serialization = "1.12.0"
-coroutines = "1.10.2"
+coroutines = "1.11.0"
 media3 = "1.11.1"
 # Prebuilt FFmpeg audio decoders (AC-3, E-AC-3, DTS, TrueHD, WMA…) for Media3, by Jellyfin.
 media3Ffmpeg = "1.9.0+1"
@@ -92,6 +93,7 @@ coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref 
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 coil-video = { group = "io.coil-kt.coil3", name = "coil-video", version.ref = "coil" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+matrix-sdk-android = { group = "org.matrix.rustcomponents", name = "sdk-android", version.ref = "matrixSdk" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 newpipe-extractor = { group = "com.github.TeamNewPipe", name = "NewPipeExtractor", version.ref = "newpipeExtractor" }
