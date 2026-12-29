@@ -13,6 +13,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
+import org.matrix.rustcomponents.sdk.AttachmentKind
+import org.matrix.rustcomponents.sdk.FileInfo
+import org.matrix.rustcomponents.sdk.UploadParameters
+import org.matrix.rustcomponents.sdk.UploadSource
 import org.matrix.rustcomponents.sdk.Session
 import org.matrix.rustcomponents.sdk.SlidingSyncVersion
 import org.matrix.rustcomponents.sdk.SyncService
@@ -62,6 +66,32 @@ class MatrixConversation internal constructor(
             timeline.send(content)
         } finally {
             runCatching { content.destroy() }
+        }
+    }
+
+    suspend fun sendFile(file: File, mimeType: String) {
+        require(file.isFile && file.length() > 0L) { "Selected file is empty or unavailable." }
+        val info = FileInfo(
+            mimetype = mimeType,
+            size = file.length().toULong(),
+            thumbnailInfo = null,
+            thumbnailSource = null,
+        )
+        val attachment = AttachmentKind.File(info)
+        val params = UploadParameters(
+            source = UploadSource.File(file.absolutePath),
+            caption = null,
+            formattedCaption = null,
+            mentions = null,
+            inReplyTo = null,
+            extraContentJson = null,
+        )
+        val handle = timeline.sendAttachment(params, attachment)
+        try {
+            handle.join()
+        } finally {
+            runCatching { handle.destroy() }
+            runCatching { attachment.destroy() }
         }
     }
 
