@@ -232,6 +232,20 @@ class PlayerController(
     }
     fun skipTo(index: Int) = withController { switchTo(it, index); recover(it); it.play() }
 
+    /** Replaces the active queue slot in place (e.g. Song ↔ MV toggle) without losing queue or playback position. */
+    fun replaceCurrentItem(item: PlayItem, positionMs: Long = currentPositionMs, audioOnly: Boolean = !item.isVideo) = withController { c ->
+        val idx = c.currentMediaItemIndex.takeIf { it in queue.indices } ?: return@withController
+        val updated = queue.toMutableList().apply { this[idx] = item }
+        queue = updated
+        c.addMediaItem(idx + 1, item.toMediaItem())
+        c.seekTo(idx + 1, positionMs.coerceAtLeast(0L))
+        c.removeMediaItem(idx)
+        setAudioOnlyInternal(c, audioOnly)
+        c.prepare()
+        c.play()
+        _state.update { it.copy(queue = updated, index = idx, current = item, error = null) }
+    }
+
     /**
      * Goes straight to where [index] resumes, in one seek: going to its start and then on to the saved spot would
      * load it twice, and the preloader's buffered copy only matches the exact spot it was preloaded at.

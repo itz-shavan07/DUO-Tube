@@ -95,7 +95,7 @@ import com.edureminder.quicktube.core.model.SavedVideo
 import com.edureminder.quicktube.core.ui.EmptyBox
 import com.edureminder.quicktube.core.ui.ErrorBox
 import com.edureminder.quicktube.core.ui.Thumbnail
-import com.edureminder.quicktube.core.ui.TilesSkeleton
+import com.edureminder.quicktube.core.ui.DuoBrandedLoader
 import com.edureminder.quicktube.core.ui.rememberTextSharer
 import com.edureminder.quicktube.core.ui.rememberToaster
 import kotlinx.coroutines.delay
@@ -140,7 +140,7 @@ internal fun VibesFeedView(
     var playingPage by remember { mutableIntStateOf(-1) }
 
     when {
-        loading && tracks.isEmpty() -> TilesSkeleton()
+        loading && tracks.isEmpty() -> DuoBrandedLoader("Loading vibes…")
         error != null && tracks.isEmpty() -> ErrorBox(error, onRetry)
         tracks.isEmpty() -> EmptyBox(
             "No tracks yet",
