@@ -124,6 +124,10 @@ fun VideoScreen(
     val notifPref by vm.notificationPref.collectAsStateWithLifecycle()
     var showChannelNotif by remember { mutableStateOf(false) }
     var recFilter by remember { mutableStateOf("All") }
+    var overflowItem by remember { mutableStateOf<MediaItem?>(null) }
+    var savePlaylistItem by remember { mutableStateOf<MediaItem?>(null) }
+    var dismissedUrls by remember { mutableStateOf(setOf<String>()) }
+    val savedRepo = koinInject<com.edureminder.quicktube.core.data.SavedVideosRepository>()
     // SponsorBlock: a short note each time a sponsor / intro / … part was skipped.
     LaunchedEffect(vm) { vm.skipped.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
     if (details is LoadState.Success) AutoPipEffect(vm.player, playback)
@@ -163,15 +167,17 @@ fun VideoScreen(
     val nextVideo: (() -> Unit)? = related?.let { r -> { onPlayNext(r) } }
     val upNext = related?.let { r -> UpNext(r.title, r.thumbnail) { onPlayNext(r) } }
     val onAutoplay: (Boolean) -> Unit = { v -> scope.launch { settingsRepo.update { it.copy(autoplayNext = v) } } }
+    val castVideoUrl = (details as? LoadState.Success)?.data?.item?.url ?: url
+    val castVideoTitle = (details as? LoadState.Success)?.data?.item?.title ?: previewTitle
     val playerOptions = listOf(
         PlayerOption(if (saved) QtIcons.Bookmark else QtIcons.BookmarkBorder, if (saved) "Saved to Watch later" else "Watch later", saved) {
             vm.toggleSaved()
             Toast.makeText(context, if (saved) "Removed from Watch later" else "Saved to Watch later", Toast.LENGTH_SHORT).show()
         },
         PlayerOption(QtIcons.PlaylistAdd, "Save to playlist") { savePlaylist = true },
-        if (playback.audioOnly) PlayerOption(QtIcons.Videocam, "Return to video") {
+        if (playback.audioOnly) PlayerOption(QtIcons.Videocam, "Play as video") {
             vm.returnToVideo()
-        } else PlayerOption(QtIcons.Headphones, "Play in background") {
+        } else PlayerOption(QtIcons.Headphones, "Play Audio (background)") {
             vm.playInBackground()
             Toast.makeText(context, "Playing audio in background", Toast.LENGTH_SHORT).show()
         },
@@ -200,6 +206,9 @@ fun VideoScreen(
                 upNext = upNext,
                 captions = captionMenu,
                 onSwipeUp = if (fullscreenRelated.isNotEmpty()) { { showFullscreenRelated = true } } else null,
+                castUrl = castVideoUrl,
+                castTitle = castVideoTitle,
+                castStreamUrl = playback.current?.uri,
             )
             AnimatedVisibility(
                 visible = showFullscreenRelated && fullscreenRelated.isNotEmpty(),
@@ -297,7 +306,8 @@ fun VideoScreen(
             if (details is LoadState.Success) {
                 VideoPlayerBox(vm.player, playback, Modifier.fillMaxSize(), onToggleFullscreen = { fullscreen = true },
                     onCollapse = { leave(toPip = true) }, showPrevNext = false, onRetry = vm::retry, options = playerOptions, onPip = { leave(toPip = true) },
-                    quality = qualityMenu, autoplay = autoplayOn, onAutoplayChange = onAutoplay, onNext = nextVideo, upNext = upNext, captions = captionMenu)
+                    quality = qualityMenu, autoplay = autoplayOn, onAutoplayChange = onAutoplay, onNext = nextVideo, upNext = upNext, captions = captionMenu,
+                    castUrl = castVideoUrl, castTitle = castVideoTitle, castStreamUrl = playback.current?.uri)
             } else if (details is LoadState.Loading) PlayerLoading(previewThumbnail)
             IconButton(onClick = { leave() }, modifier = Modifier.align(Alignment.TopStart)) {
                 if (details !is LoadState.Success) Icon(QtIcons.ArrowBack, "Back", tint = Color.White)
@@ -418,6 +428,30 @@ fun VideoScreen(
                             }
                             item {
                                 com.edureminder.quicktube.core.designsystem.QtChip(
+                                    text = "Popup",
+                                    selected = false,
+                                    icon = QtIcons.PictureInPicture,
+                                    onClick = { leave(toPip = true) },
+                                )
+                            }
+                            item {
+                                com.edureminder.quicktube.core.designsystem.QtChip(
+                                    text = if (playback.audioOnly) "Play as video" else "Play Audio",
+                                    selected = playback.audioOnly,
+                                    icon = if (playback.audioOnly) QtIcons.Videocam else QtIcons.Headphones,
+                                    onClick = {
+                                        if (playback.audioOnly) {
+                                            vm.returnToVideo()
+                                            Toast.makeText(context, "Switched back to video", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            vm.playInBackground()
+                                            Toast.makeText(context, "Playing audio in background", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                )
+                            }
+                            item {
+                                com.edureminder.quicktube.core.designsystem.QtChip(
                                     text = "Share",
                                     selected = false,
                                     icon = QtIcons.Share,
@@ -534,10 +568,11 @@ fun VideoScreen(
                             }
                         }
                     }
+                    val visibleRelated = v.related.filterNot { it.url in dismissedUrls }
                     val filteredRelated = when {
-                        recFilter.startsWith("From ") -> v.related.filter { it.uploader.equals(v.item.uploader, ignoreCase = true) }.ifEmpty { v.related }
-                        recFilter == "Related" -> v.related.filterNot { it.uploader.equals(v.item.uploader, ignoreCase = true) }.ifEmpty { v.related }
-                        else -> v.related
+                        recFilter.startsWith("From ") -> visibleRelated.filter { it.uploader.equals(v.item.uploader, ignoreCase = true) }.ifEmpty { visibleRelated }
+                        recFilter == "Related" -> visibleRelated.filterNot { it.uploader.equals(v.item.uploader, ignoreCase = true) }.ifEmpty { visibleRelated }
+                        else -> visibleRelated
                     }
                     items(filteredRelated, key = { it.url }) { r ->
                         VideoFeedCard(
@@ -545,11 +580,47 @@ fun VideoScreen(
                             onClick = { onOpen(r) },
                             onDownload = { sheet.open(r) },
                             onChannel = r.uploaderUrl?.let { chUrl -> { onChannel(chUrl) } },
+                            onMore = { overflowItem = r },
                         )
                     }
                 }
                 if (showAbout) AboutSheet(v, vm, onDismiss = { showAbout = false }, onChannel = onChannel)
                 if (savePlaylist) com.edureminder.quicktube.core.playerui.SaveToPlaylistSheet(v.item, isMusic = false) { savePlaylist = false }
+                savePlaylistItem?.let { item ->
+                    com.edureminder.quicktube.core.playerui.SaveToPlaylistSheet(item, isMusic = false) { savePlaylistItem = null }
+                }
+                overflowItem?.let { item ->
+                    com.edureminder.quicktube.core.ui.VideoOverflowSheet(
+                        item = item,
+                        onDismiss = { overflowItem = null },
+                        onPlayNext = {
+                            com.edureminder.quicktube.core.navigation.VideoQueue.start(item.title, listOf(item))
+                            Toast.makeText(context, "Queued next", Toast.LENGTH_SHORT).show()
+                        },
+                        onSaveWatchLater = {
+                            scope.launch {
+                                savedRepo.save(
+                                    com.edureminder.quicktube.core.model.SavedVideo(
+                                        item.url, item.title, item.thumbnail, item.uploader, item.durationSec,
+                                    ),
+                                )
+                                Toast.makeText(context, "Saved to Watch later", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onSavePlaylist = { savePlaylistItem = item },
+                        onDownload = { sheet.open(item) },
+                        onShare = {
+                            context.startActivity(
+                                Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, item.url), "Share"),
+                            )
+                        },
+                        onNotInterested = {
+                            dismissedUrls = dismissedUrls + item.url
+                            Toast.makeText(context, "Removed from recommendations", Toast.LENGTH_SHORT).show()
+                        },
+                        onReport = { Toast.makeText(context, "Feedback noted", Toast.LENGTH_SHORT).show() },
+                    )
+                }
                 if (showComments) CommentsSheet(vm, onDismiss = { showComments = false })
                 if (showChannelNotif) {
                     ModalBottomSheet(onDismissRequest = { showChannelNotif = false }) {
@@ -657,17 +728,30 @@ private fun AboutSheet(v: VideoDetails, vm: VideoViewModel, onDismiss: () -> Uni
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun CommentsSheet(vm: VideoViewModel, onDismiss: () -> Unit) {
     val ui by vm.comments.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var sortMode by remember { mutableStateOf("Top") }
     var draft by remember { mutableStateOf("") }
+    fun refresh() {
+        vm.refreshComments { ok ->
+            Toast.makeText(
+                context,
+                if (ok) "Refresh successfully" else "Couldn't refresh comments",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
     // One open state only: Back always closes it (with a half-open state, opening replies made Back only collapse it).
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
-                Text("Comments${if (ui.items.isNotEmpty()) " (${ui.items.size}${if (ui.next != null) "+" else ""})" else ""}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Comments${if (ui.items.isNotEmpty()) " (${ui.items.size}${if (ui.next != null) "+" else ""})" else ""}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    QtIconButton(QtIcons.Refresh, "Refresh comments", { refresh() }, size = 34.dp, iconSize = 18.dp)
+                }
                 Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                     com.edureminder.quicktube.core.designsystem.QtChip("Top", sortMode == "Top", { sortMode = "Top" })
                     com.edureminder.quicktube.core.designsystem.QtChip("Newest", sortMode == "Newest", { sortMode = "Newest" })
@@ -676,10 +760,28 @@ private fun CommentsSheet(vm: VideoViewModel, onDismiss: () -> Unit) {
             val displayed = if (sortMode == "Newest") ui.items.asReversed() else ui.items
             val state = rememberLazyListState()
             state.OnNearEnd { vm.loadComments() }
-            LazyColumn(state = state, modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 500.dp)) {
-                items(displayed) { CommentRow(it, vm) }
-                if (ui.loading) item { FooterLoading() }
-                if (!ui.loading && displayed.isEmpty()) item { Text("No comments", Modifier.padding(16.dp)) }
+            val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                isRefreshing = ui.refreshing,
+                onRefresh = { refresh() },
+                state = pull,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 500.dp),
+                indicator = {
+                    if (ui.refreshing || pull.distanceFraction > 0.1f) {
+                        Box(
+                            Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(44.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            com.edureminder.quicktube.core.ui.DuoBrandedLoader(label = "", compact = true, modifier = Modifier.size(44.dp))
+                        }
+                    }
+                },
+            ) {
+                LazyColumn(state = state, modifier = Modifier.fillMaxWidth()) {
+                    items(displayed) { CommentRow(it, vm) }
+                    if (ui.loading && !ui.refreshing) item { FooterLoading() }
+                    if (!ui.loading && !ui.refreshing && displayed.isEmpty()) item { Text("No comments", Modifier.padding(16.dp)) }
+                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             Row(

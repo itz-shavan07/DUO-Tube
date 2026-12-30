@@ -847,11 +847,26 @@ private fun FeedList(vm: HomeViewModel, actions: HomeActions, onDownload: (Media
             val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
             PullToRefreshBox(
                 ui.refreshing, onRefresh = { vm.loadFeed(true) }, Modifier.fillMaxSize(), state = pull,
-                // The spinner comes down below the header, not under it.
+                // Show the lightweight DUO Tube branded emblem during feed refreshes.
                 indicator = {
-                    androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
-                        pull, ui.refreshing, Modifier.align(Alignment.TopCenter).padding(top = top),
-                    )
+                    if (ui.refreshing || pull.distanceFraction > 0.1f) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = top + 8.dp)
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            com.edureminder.quicktube.core.ui.DuoBrandedLoader(
+                                label = "",
+                                compact = true,
+                                modifier = Modifier.size(48.dp),
+                            )
+                        }
+                    }
                 },
             ) {
             val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState()

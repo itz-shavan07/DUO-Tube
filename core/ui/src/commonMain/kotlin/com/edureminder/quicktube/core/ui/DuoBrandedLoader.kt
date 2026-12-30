@@ -75,11 +75,11 @@ fun DuoBrandedLoader(
         ).value
     }
 
-    val coreSize: Dp = if (compact) 44.dp else 64.dp
-    val corner = if (compact) 14.dp else 20.dp
+    val coreSize: Dp = if (compact) 32.dp else 64.dp
+    val corner = if (compact) 11.dp else 20.dp
 
     Column(
-        modifier = modifier.padding(16.dp),
+        modifier = if (compact) modifier else modifier.padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

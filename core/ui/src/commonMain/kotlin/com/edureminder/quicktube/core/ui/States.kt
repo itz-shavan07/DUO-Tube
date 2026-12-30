@@ -41,9 +41,7 @@ import com.edureminder.quicktube.core.designsystem.shimmer
 
 @Composable
 fun LoadingBox(modifier: Modifier = Modifier.fillMaxSize()) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
-    }
+    DuoBrandedLoader(label = "Loading…", modifier = modifier)
 }
 
 @Composable

@@ -12,8 +12,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import android.widget.Toast
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
@@ -130,6 +136,12 @@ fun VideoPlayerBox(
     captions: CaptionMenu? = null,
     /** Called when the user swipes up in fullscreen (or taps More videos) to browse related videos. */
     onSwipeUp: (() -> Unit)? = null,
+    /** Optional URL/title/stream URL for the built-in Cast to TV sheet (shown as a top-right Cast icon). */
+    castUrl: String? = null,
+    castTitle: String? = null,
+    castStreamUrl: String? = null,
+    /** Optional custom cast action overriding the built-in CastSheet. */
+    onCast: (() -> Unit)? = null,
 ) {
     val player by controller.player.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -137,12 +149,13 @@ fun VideoPlayerBox(
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var sheetOpen by remember { mutableStateOf(false) }
     var captionSheet by remember { mutableStateOf(false) }
+    var castSheet by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
     val sleepAt by controller.sleep.collectAsStateWithLifecycle()
     val feedback = remember { GestureFeedback() }
     fun touch() { lastInteraction = System.currentTimeMillis() }
-    LaunchedEffect(controlsVisible, lastInteraction, state.isPlaying, sheetOpen, captionSheet, scrubbing) {
-        if (controlsVisible && state.isPlaying && !sheetOpen && !captionSheet && !scrubbing) {
+    LaunchedEffect(controlsVisible, lastInteraction, state.isPlaying, sheetOpen, captionSheet, castSheet, scrubbing) {
+        if (controlsVisible && state.isPlaying && !sheetOpen && !captionSheet && !castSheet && !scrubbing) {
             delay(3000)
             controlsVisible = false
         }
@@ -253,6 +266,10 @@ fun VideoPlayerBox(
                         }
                     } else Spacer(Modifier.weight(1f))
                     if (autoplay != null) AutoplaySwitch(autoplay) { onAutoplayChange(it); touch() }
+                    if (onCast != null || castUrl != null || castStreamUrl != null) TopIcon(QtIcons.Cast, "Cast to TV", onClick = {
+                        if (onCast != null) onCast() else castSheet = true
+                        touch()
+                    })
                     if (onPip != null) TopIcon(QtIcons.PictureInPicture, "Picture-in-picture", onPip)
                     TopIcon(QtIcons.ClosedCaption, if (captions?.selected != null) "Captions on" else "Captions", onClick = {
                         if (captions == null || captions.tracks.isEmpty()) Toast.makeText(context, "Captions aren't available for this video", Toast.LENGTH_SHORT).show()
@@ -321,6 +338,12 @@ fun VideoPlayerBox(
             sleepAt != PlayerController.SLEEP_END_OF_ITEM && sleepAt != PlayerController.SLEEP_STOPPED) UpNextOverlay(upNext, fullscreen)
     }
     var styleSheet by remember { mutableStateOf(false) }
+    if (castSheet) CastSheet(
+        title = castTitle ?: state.current?.title,
+        videoUrl = castUrl,
+        streamUrl = castStreamUrl,
+        onDismiss = { castSheet = false; touch() },
+    )
     if (captionSheet && captions != null) CaptionSheet(captions, onDismiss = { captionSheet = false; touch() }, onStyle = { captionSheet = false; styleSheet = true })
     if (styleSheet) CaptionStyleSheet { styleSheet = false; touch() }
     if (sheetOpen) YtSettingsSheet(
@@ -352,14 +375,70 @@ private fun FloatingPlaceholder(artwork: String?, modifier: Modifier) {
     }
 }
 
-/** The player's loading ring: thin, white and round-capped on a soft shade, like YouTube's. */
+/** Lightweight DUO Tube branded animated loading emblem for video buffering and loading states. */
 @Composable
-fun PlayerSpinner(modifier: Modifier = Modifier.size(46.dp)) {
-    Box(modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            color = Color.White, strokeWidth = 3.dp, trackColor = Color.Transparent,
-            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, modifier = Modifier.fillMaxSize().padding(4.dp),
+fun PlayerSpinner(modifier: Modifier = Modifier.size(48.dp)) {
+    val ex = com.edureminder.quicktube.core.designsystem.LocalQtExtras.current
+    val reduced = com.edureminder.quicktube.core.designsystem.qtIsReducedMotion()
+    val pulse: Float
+    val haloScale: Float
+    val haloAlpha: Float
+    if (reduced) {
+        pulse = 1f
+        haloScale = 1.05f
+        haloAlpha = 0.25f
+    } else {
+        val transition = rememberInfiniteTransition(label = "playerDuoLoader")
+        pulse = transition.animateFloat(
+            initialValue = 0.88f,
+            targetValue = 1.04f,
+            animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Reverse),
+            label = "playerDuoPulse",
+        ).value
+        haloScale = transition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 1.28f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+            label = "playerDuoHaloScale",
+        ).value
+        haloAlpha = transition.animateFloat(
+            initialValue = 0.40f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+            label = "playerDuoHaloAlpha",
+        ).value
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxSize(0.82f)
+                .graphicsLayer {
+                    scaleX = haloScale
+                    scaleY = haloScale
+                    alpha = haloAlpha
+                }
+                .clip(CircleShape)
+                .background(ex.brandStart),
         )
+        Box(
+            Modifier
+                .fillMaxSize(0.76f)
+                .graphicsLayer {
+                    scaleX = pulse
+                    scaleY = pulse
+                }
+                .clip(CircleShape)
+                .background(ex.brand)
+                .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                QtIcons.PlayCircle,
+                contentDescription = "Loading video",
+                tint = Color.White,
+                modifier = Modifier.fillMaxSize(0.66f),
+            )
+        }
     }
 }
 

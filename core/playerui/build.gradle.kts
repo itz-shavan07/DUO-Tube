@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(projects.core.common)
     implementation(projects.core.designsystem)
+    implementation(projects.core.ui)
     implementation(projects.core.data)
     implementation(libs.koin.androidx.compose)
     api(projects.core.media)
