@@ -47,6 +47,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object MatrixChatRoute
 @Serializable data object LanguageRoute
 @Serializable data object AboutRoute
+@Serializable data object UpdateRoute
+@Serializable data object HelpCenterRoute
 
 // Tools
 @Serializable data object RecycleBinRoute

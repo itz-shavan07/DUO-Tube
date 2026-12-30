@@ -99,10 +99,10 @@ import org.koin.compose.koinInject
 
 private val tabs = listOf(
     NavTab(HomeRoute, "Home", QtIcons.Home, QtIcons.HomeFilled),
-    NavTab(HomeRoute, "YouTube", BrandIcons.YouTube, BrandIcons.YouTube),
     NavTab(HomeRoute, "Music", QtIcons.MusicNote, QtIcons.MusicNote),
-    NavTab(LibraryRoute, "Play", QtIcons.PlayCircleOutline, QtIcons.PlayCircle),
-    NavTab(SettingsRoute, "Settings", QtIcons.Settings, QtIcons.SettingsFilled),
+    NavTab(HomeRoute, "Videos", BrandIcons.YouTube, BrandIcons.YouTube),
+    NavTab(LibraryRoute, "Files", QtIcons.Folder, QtIcons.Folder),
+    NavTab(SettingsRoute, "Me", QtIcons.Person, QtIcons.Person),
 )
 private val libraryTabIndex = tabs.indexOfFirst { it.route is LibraryRoute }.coerceAtLeast(0)
 
@@ -167,19 +167,33 @@ fun AppNavHost(nav: NavHostController, onReplayTutorial: () -> Unit = {}) {
     val widthClass = com.edureminder.quicktube.core.ui.WidthClass.of(maxWidth)
     val rail = widthClass.isWide && onTab && !barHidden.value
     val homeTab by com.edureminder.quicktube.core.navigation.HomeTabs.selected.collectAsStateWithLifecycle()
-    val selectedTab = if (dest?.hasRoute(HomeRoute::class) == true) homeTab.coerceIn(0, 2) else tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.route::class) } == true }
-    val selectTab = { i: Int ->
-        if (i == 1 || i == 2) {
-            if (dest?.hasRoute(HomeRoute::class) != true) nav.navigate(HomeRoute) { launchSingleTop = true }
-            com.edureminder.quicktube.core.navigation.HomeTabs.show(i)
-        } else {
-            val routeIndex = i
-            com.edureminder.quicktube.core.navigation.HomeTabs.show(0)
-            nav.navigate(tabs[routeIndex].route) {
-            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+    val selectedTab = if (dest?.hasRoute(HomeRoute::class) == true) {
+        when (homeTab) {
+            com.edureminder.quicktube.core.navigation.HomeTabs.MUSIC -> 1
+            com.edureminder.quicktube.core.navigation.HomeTabs.YOUTUBE -> 2
+            else -> 0
         }
+    } else {
+        tabs.indexOfFirst { t -> dest?.hierarchy?.any { it.hasRoute(t.route::class) } == true }
+    }
+    val selectTab = { i: Int ->
+        when (i) {
+            1 -> {
+                if (dest?.hasRoute(HomeRoute::class) != true) nav.navigate(HomeRoute) { launchSingleTop = true }
+                com.edureminder.quicktube.core.navigation.HomeTabs.show(com.edureminder.quicktube.core.navigation.HomeTabs.MUSIC)
+            }
+            2 -> {
+                if (dest?.hasRoute(HomeRoute::class) != true) nav.navigate(HomeRoute) { launchSingleTop = true }
+                com.edureminder.quicktube.core.navigation.HomeTabs.show(com.edureminder.quicktube.core.navigation.HomeTabs.YOUTUBE)
+            }
+            else -> {
+                com.edureminder.quicktube.core.navigation.HomeTabs.show(com.edureminder.quicktube.core.navigation.HomeTabs.HOME)
+                nav.navigate(tabs[i].route) {
+                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
         }
     }
     CompositionLocalProvider(com.edureminder.quicktube.core.ui.LocalWidthClass provides widthClass) {
@@ -295,7 +309,27 @@ fun AppNavHost(nav: NavHostController, onReplayTutorial: () -> Unit = {}) {
                         about = { nav.navigate(AboutRoute) },
                         matrixChat = { nav.navigate(MatrixChatRoute) },
                         replayTutorial = onReplayTutorial,
+                        library = {
+                            nav.navigate(LibraryRoute) {
+                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        watchHistory = { nav.navigate(WatchHistoryRoute) },
+                        subscriptions = { nav.navigate(SubscriptionsRoute) },
+                        playlists = { nav.navigate(LocalPlaylistsRoute(false)) },
+                        update = { nav.navigate(UpdateRoute) },
+                        helpCenter = { nav.navigate(HelpCenterRoute) },
                     ),
+                )
+            }
+            composable<UpdateRoute> { com.edureminder.quicktube.feature.settings.UpdateScreen(nav::popBackStack) }
+            composable<HelpCenterRoute> {
+                com.edureminder.quicktube.feature.home.HelpCenterScreen(
+                    onBack = nav::popBackStack,
+                    openInBrowser = ::openUrl,
+                    openStatusSaver = { nav.navigate(StatusSaverRoute) },
                 )
             }
             composable<MatrixChatRoute> { MatrixChatScreen(onBack = nav::popBackStack) }
