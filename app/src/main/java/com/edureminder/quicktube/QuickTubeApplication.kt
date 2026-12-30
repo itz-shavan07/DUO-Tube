@@ -29,12 +29,30 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
+import org.matrix.rustcomponents.sdk.LogLevel
+import org.matrix.rustcomponents.sdk.TracingConfiguration
+import org.matrix.rustcomponents.sdk.initPlatform
 
 class QuickTubeApplication : Application(), SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
+
+        // Initialize Matrix Rust SDK and its Android TLS/platform verifier before any
+        // Matrix client can be built or any network request can be started.
+        initPlatform(
+            config = TracingConfiguration(
+                logLevel = LogLevel.WARN,
+                traceLogPacks = emptyList(),
+                extraTargets = emptyList(),
+                writeToStdoutOrSystem = true,
+                writeToFiles = null,
+                sentryConfig = null,
+            ),
+            useLightweightTokioRuntime = false,
+        )
+
         startKoin {
             androidContext(this@QuickTubeApplication)
             modules(analyticsModule, dataModule, downloadModule, mediaModule, downloadSheetModule, ytDlpModule, matrixModule)
