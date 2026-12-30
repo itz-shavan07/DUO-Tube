@@ -607,7 +607,7 @@ private fun DiscoverTab(
 private fun detectPlatformBadge(url: String): String {
     val low = url.lowercase()
     return when {
-        low.contains("youtube.com/shorts/") -> "YouTube Shorts"
+        com.edureminder.quicktube.core.common.Urls.isYouTubeShortsUrl(url) || low.contains("youtube.com/shorts/") -> "YouTube Shorts"
         low.contains("youtube.com") || low.contains("youtu.be") -> "YouTube Link"
         low.contains("instagram.com") -> "Instagram Link"
         else -> "Media Link"

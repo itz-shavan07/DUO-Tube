@@ -125,7 +125,20 @@ class NewPipeMediaExtractor(
             val more = SearchInfo.getMoreItems(yt, handler, page as NpPage)
             Page(more.items.mapNotNull { it.toItem() }, more.nextPage)
         }
-        if (filter == SearchFilter.SHORTS) result.copy(items = result.items.filter { it.isShort || it.durationSec in 1..180 }) else result
+        if (filter == SearchFilter.SHORTS) {
+            result.copy(
+                items = result.items.filter {
+                    com.edureminder.quicktube.core.common.ShortsClassifier.isShort(
+                        url = it.url,
+                        isShortFlag = it.isShort,
+                        durationSec = it.durationSec,
+                        maxDurationSec = com.edureminder.quicktube.core.common.ShortsClassifier.SEARCH_MAX_SHORT_SECONDS,
+                    )
+                },
+            )
+        } else {
+            result
+        }
     }
 
     /** Paging cursor across several kiosks (music, gaming, live…). */

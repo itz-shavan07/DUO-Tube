@@ -151,6 +151,7 @@ fun VideoPlayerBox(
     LaunchedEffect(state.ended) { if (state.ended) controlsVisible = true }
     // The sleep timer runs in the player controller (it goes on after this screen is left).
     KeepScreenOnWhilePlaying(state.isPlaying && !state.audioOnly && controller.prefs.keepScreenOn)
+    BindVolumeStreamEffect()
     // A brightness swipe only lasts while the player is on screen; the rest of the app goes back to the system level.
     val activity = context.findActivity()
     DisposableEffect(activity) {
@@ -571,5 +572,16 @@ fun KeepScreenOnWhilePlaying(on: Boolean) {
     DisposableEffect(view, on) {
         view.keepScreenOn = on
         onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** Routes hardware volume keys to media volume while the video player is on screen. */
+@Composable
+fun BindVolumeStreamEffect() {
+    val activity = LocalContext.current.findActivity() ?: return
+    DisposableEffect(activity) {
+        val previous = activity.volumeControlStream
+        activity.volumeControlStream = android.media.AudioManager.STREAM_MUSIC
+        onDispose { activity.volumeControlStream = previous }
     }
 }

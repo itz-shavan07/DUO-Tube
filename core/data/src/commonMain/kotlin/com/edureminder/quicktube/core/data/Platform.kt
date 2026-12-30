@@ -8,6 +8,9 @@ internal class LruCache<K, V>(private val max: Int) {
 
     @Synchronized fun get(key: K): V? = map[key]
     @Synchronized fun put(key: K, value: V) { map[key] = value }
+    @Synchronized fun remove(key: K): V? = map.remove(key)
+    @Synchronized fun clear() { map.clear() }
+    @Synchronized fun size(): Int = map.size
 }
 
 /** Flags that are set once and stay set (Android SharedPreferences, desktop java.util.prefs). */

@@ -141,9 +141,13 @@ object Urls {
     }
 
     private val ytId = Regex("""(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/|embed/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})""")
+    private val ytShortsUrl = Regex("""^https?://(?:www\.|m\.)?youtube\.com/shorts/[A-Za-z0-9_-]{11}(?:[/?#].*)?$""", RegexOption.IGNORE_CASE)
 
     /** The 11-character video id of any YouTube watch/shorts/live/youtu.be link, or null. */
     fun youtubeVideoId(url: String?): String? = url?.let { ytId.find(it)?.groupValues?.get(1) }
+
+    /** True when [url] is a YouTube Shorts permalink (`youtube.com/shorts/<11-char-id>`). */
+    fun isYouTubeShortsUrl(url: String?): Boolean = url?.trim()?.let { ytShortsUrl.matches(it) } == true
 
     fun googleSearch(q: String) = "https://www.google.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
 }

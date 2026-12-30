@@ -63,29 +63,48 @@ class ListPageViewModel(private val media: MediaRepository) : ViewModel() {
     private var isChannel = true
     /** Each channel tab's loaded items and next page, kept while switching tabs. */
     private val tabs = mutableMapOf<ChannelTab, Pair<List<MediaItem>, Any?>>()
+    private val guards = mutableMapOf<String, com.edureminder.quicktube.core.common.FeedPaginationGuard>()
+
+    @Synchronized
+    private fun guardFor(section: ChannelSection?): com.edureminder.quicktube.core.common.FeedPaginationGuard {
+        val key = section?.label ?: "__list__"
+        return guards.getOrPut(key) { com.edureminder.quicktube.core.common.FeedPaginationGuard() }
+    }
 
     fun load(url: String, channel: Boolean) {
         if (this.url == url && _ui.value.error == null) return
         this.url = url; isChannel = channel
         tabs.clear()
+        synchronized(guards) { guards.clear() }
         _ui.value = ListPageUi()
         viewModelScope.launch {
             runCatching {
                 if (channel) media.channel(url).let { c: ChannelDetails ->
-                    c.tabs.firstOrNull()?.let { tabs[it] = c.videos.items to c.videos.nextPage }
+                    c.tabs.firstOrNull()?.let { firstTab ->
+                        val g = guardFor(ChannelSection.Tab(firstTab))
+                        g.reset()
+                        val acc = g.acceptPage(c.videos.items, c.videos.nextPage) { it.url }
+                        tabs[firstTab] = acc.newItems to acc.nextPage
+                    }
                     val sections = if (c.tabs.isEmpty()) emptyList()
                     else listOf(ChannelSection.Home) + c.tabs.map { ChannelSection.Tab(it) } + ChannelSection.About
+                    val initialItems = c.videos.items.distinctBy { it.url }
                     ListPageUi(
-                        c.item, c.banner, c.description, c.videos.items, false, next = c.videos.nextPage,
+                        c.item, c.banner, c.description, initialItems, false, next = c.videos.nextPage,
                         sections = sections, section = sections.firstOrNull(),
                     )
                 }
-                else media.playlist(url).let { p: PlaylistDetails -> ListPageUi(p.item, null, null, p.videos.items, false, next = p.videos.nextPage) }
+                else media.playlist(url).let { p: PlaylistDetails ->
+                    val g = guardFor(null)
+                    g.reset()
+                    val acc = g.acceptPage(p.videos.items, p.videos.nextPage) { it.url }
+                    ListPageUi(p.item, null, null, acc.newItems, false, next = acc.nextPage)
+                }
             }.onSuccess {
                 _ui.value = it
                 if (it.section == ChannelSection.Home) loadShelves()
             }
-                .onFailure { e -> _ui.value = ListPageUi(loading = false, error = e.message ?: "Error") }
+                .onFailure { e -> _ui.value = ListPageUi(loading = false, error = com.edureminder.quicktube.core.common.FeedErrors.friendly(e.message)) }
         }
     }
 
@@ -93,7 +112,12 @@ class ListPageViewModel(private val media: MediaRepository) : ViewModel() {
     private fun loadShelves() = viewModelScope.launch {
         val order = _ui.value.sections.filterIsInstance<ChannelSection.Tab>().map { it.tab }
         order.map { tab ->
-            async { tab to (tabs[tab]?.first ?: runCatching { media.channelTab(url, tab) }.getOrNull()?.also { tabs[tab] = it.items to it.nextPage }?.items.orEmpty()) }
+            async { tab to (tabs[tab]?.first ?: runCatching { media.channelTab(url, tab) }.getOrNull()?.also {
+                val g = guardFor(ChannelSection.Tab(tab))
+                g.reset()
+                val acc = g.acceptPage(it.items, it.nextPage) { item -> item.url }
+                tabs[tab] = acc.newItems to acc.nextPage
+            }?.items.orEmpty()) }
         }.awaitAll().filter { it.second.isNotEmpty() }.let { shelves -> _ui.update { it.copy(shelves = shelves.map { (t, l) -> t to l.take(12) }) } }
     }
 
@@ -105,8 +129,11 @@ class ListPageViewModel(private val media: MediaRepository) : ViewModel() {
         if (tab != null && cached == null) viewModelScope.launch {
             runCatching { media.channelTab(url, tab) }
                 .onSuccess { p ->
-                    tabs[tab] = p.items to p.nextPage
-                    _ui.update { if (it.section == section) it.copy(items = p.items, next = p.nextPage, tabLoading = false) else it }
+                    val g = guardFor(section)
+                    g.reset()
+                    val acc = g.acceptPage(p.items, p.nextPage) { it.url }
+                    tabs[tab] = acc.newItems to acc.nextPage
+                    _ui.update { if (it.section == section) it.copy(items = acc.newItems, next = acc.nextPage, tabLoading = false) else it }
                 }
                 .onFailure { _ui.update { if (it.section == section) it.copy(tabLoading = false) else it } }
         }
@@ -134,15 +161,17 @@ class ListPageViewModel(private val media: MediaRepository) : ViewModel() {
         if (s.loading || s.loadingMore || s.tabLoading || s.next == null) return
         if (isChannel && s.sections.isNotEmpty() && openTab == null) return
         val section = s.section
+        val guard = guardFor(section)
         _ui.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             runCatching { nextPage(s.next) }
                 .onSuccess { p ->
                     _ui.update {
                         if (it.section != section) return@update it.copy(loadingMore = false)
-                        val items = (it.items + p.items).distinctBy { i -> i.url }
-                        remember(items, p.nextPage)
-                        it.copy(items = items, next = p.nextPage, loadingMore = false)
+                        val acc = guard.acceptPage(p.items, p.nextPage) { item -> item.url }
+                        val items = it.items + acc.newItems
+                        remember(items, acc.nextPage)
+                        it.copy(items = items, next = acc.nextPage, loadingMore = false)
                     }
                 }
                 .onFailure { _ui.update { it.copy(loadingMore = false, next = null) } }
@@ -152,13 +181,15 @@ class ListPageViewModel(private val media: MediaRepository) : ViewModel() {
     /** Loads every remaining page of the open list (up to [MAX_ALL] videos), then hands all videos to [onReady]. */
     fun loadAll(onReady: (List<MediaItem>) -> Unit) {
         if (_ui.value.loadingAll) return
+        val guard = guardFor(_ui.value.section)
         _ui.update { it.copy(loadingAll = true) }
         viewModelScope.launch {
             var next = _ui.value.next
             while (next != null && _ui.value.items.size < MAX_ALL) {
                 val page = runCatching { nextPage(next) }.getOrNull() ?: break
-                _ui.update { it.copy(items = (it.items + page.items).distinctBy { i -> i.url }, next = page.nextPage).also { s -> remember(s.items, s.next) } }
-                next = page.nextPage
+                val acc = guard.acceptPage(page.items, page.nextPage) { it.url }
+                _ui.update { it.copy(items = it.items + acc.newItems, next = acc.nextPage).also { s -> remember(s.items, s.next) } }
+                next = acc.nextPage
             }
             _ui.update { it.copy(loadingAll = false) }
             onReady(_ui.value.items.filter { it.kind == ItemKind.VIDEO })

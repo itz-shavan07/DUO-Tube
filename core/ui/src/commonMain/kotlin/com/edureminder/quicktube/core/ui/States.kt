@@ -150,13 +150,13 @@ fun TilesSkeleton(sections: Int = 3) {
 
 /** Calls [onLoadMore] when the list is scrolled close to the end. */
 @Composable
-fun LazyListState.OnNearEnd(buffer: Int = 4, onLoadMore: () -> Unit) {
+fun LazyListState.OnNearEnd(buffer: Int = com.edureminder.quicktube.core.common.FeedPaginationGuard.DEFAULT_PREFETCH_THRESHOLD, onLoadMore: () -> Unit) {
     val load by rememberUpdatedState(onLoadMore)
-    val near by remember {
+    val near by remember(buffer) {
         derivedStateOf {
             val info = layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 1 - buffer
+            com.edureminder.quicktube.core.common.FeedPaginationGuard.shouldPrefetch(info.totalItemsCount, last, buffer)
         }
     }
     LaunchedEffect(near) { if (near) load() }
@@ -164,13 +164,13 @@ fun LazyListState.OnNearEnd(buffer: Int = 4, onLoadMore: () -> Unit) {
 
 /** Calls [onLoadMore] when the grid is scrolled close to the end. */
 @Composable
-fun androidx.compose.foundation.lazy.grid.LazyGridState.OnNearEnd(buffer: Int = 6, onLoadMore: () -> Unit) {
+fun androidx.compose.foundation.lazy.grid.LazyGridState.OnNearEnd(buffer: Int = com.edureminder.quicktube.core.common.FeedPaginationGuard.DEFAULT_PREFETCH_THRESHOLD, onLoadMore: () -> Unit) {
     val load by rememberUpdatedState(onLoadMore)
-    val near by remember {
+    val near by remember(buffer) {
         derivedStateOf {
             val info = layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 1 - buffer
+            com.edureminder.quicktube.core.common.FeedPaginationGuard.shouldPrefetch(info.totalItemsCount, last, buffer)
         }
     }
     LaunchedEffect(near) { if (near) load() }

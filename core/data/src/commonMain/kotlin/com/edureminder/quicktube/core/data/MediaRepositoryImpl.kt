@@ -11,8 +11,10 @@ internal class MediaRepositoryImpl(
     /** Site engine that updates itself without an app release (yt-dlp), used when [extractor] fails on a video. */
     private val fallback: () -> com.edureminder.quicktube.core.extractor.UniversalExtractor? = { null },
 ) : MediaRepository {
-    // Stream URLs expire after a few hours; keep details briefly so back/forward navigation is instant.
-    private val detailsCache = LruCache<String, Pair<Long, VideoDetails>>(30)
+    // Stream URLs expire after a few hours; keep up to 60 entries briefly so back/forward & swipe navigation stay instant.
+    private val detailsCache = LruCache<String, Pair<Long, VideoDetails>>(DETAILS_CACHE_CAPACITY)
+
+    internal fun clearDetailsCache() = detailsCache.clear()
 
 
     override suspend fun suggestions(query: String) = extractor.suggestions(query)
@@ -57,6 +59,7 @@ internal class MediaRepositoryImpl(
     private fun Page<MediaItem>.distinct() = copy(items = items.distinctBy { it.url })
 
     private companion object {
+        const val DETAILS_CACHE_CAPACITY = 60
         const val CACHE_MS = 30 * 60 * 1000L
     }
 }
