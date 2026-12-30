@@ -100,6 +100,8 @@ android {
 
 dependencies {
     implementation(projects.chatMatrix)
+    // Kotlin/JVM support AAR required by rustls-platform-verifier inside Matrix Rust SDK.
+    implementation(libs.rustls.platform.verifier)
     implementation(projects.core.model)
     implementation(projects.core.common)
     implementation(projects.core.designsystem)
