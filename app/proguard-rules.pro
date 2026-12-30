@@ -38,3 +38,6 @@
 
 # jump3r (MP3 encoder): its LameEncoder wrapper uses javax.sound, which Android lacks; we use the mp3 package directly.
 -dontwarn javax.sound.**
+
+# Rustls platform verifier is reached from native JNI; R8 cannot see those references.
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
