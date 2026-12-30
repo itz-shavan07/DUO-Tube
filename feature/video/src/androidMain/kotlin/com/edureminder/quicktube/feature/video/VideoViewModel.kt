@@ -28,7 +28,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
 
-data class CommentsUi(val items: List<Comment> = emptyList(), val loading: Boolean = false, val next: Any? = null, val error: String? = null)
+data class CommentsUi(
+    val items: List<Comment> = emptyList(),
+    val loading: Boolean = false,
+    val refreshing: Boolean = false,
+    val next: Any? = null,
+    val error: String? = null,
+)
 
 private const val AUTO = "Auto"
 
@@ -263,12 +269,30 @@ class VideoViewModel(
     fun loadComments() {
         val u = url ?: return
         val s = _comments.value
-        if (s.loading || (s.items.isNotEmpty() && s.next == null)) return
+        if (s.loading || s.refreshing || (s.items.isNotEmpty() && s.next == null)) return
         _comments.update { it.copy(loading = true) }
         viewModelScope.launch {
             runCatching { media.comments(u, s.next) }
-                .onSuccess { p -> _comments.update { it.copy(items = it.items + p.items, next = p.nextPage, loading = false) } }
+                .onSuccess { p -> _comments.update { it.copy(items = it.items + p.items, next = p.nextPage, loading = false, error = null) } }
                 .onFailure { e -> _comments.update { it.copy(loading = false, error = e.message, next = null) } }
+        }
+    }
+
+    /** Pull-to-refresh comments: keeps existing list visible while fetching the first page again. */
+    fun refreshComments(onDone: (Boolean) -> Unit = {}) {
+        val u = url ?: run { onDone(false); return }
+        if (_comments.value.refreshing) return
+        _comments.update { it.copy(refreshing = true, error = null) }
+        viewModelScope.launch {
+            runCatching { media.comments(u, null) }
+                .onSuccess { p ->
+                    _comments.update { it.copy(items = p.items, next = p.nextPage, loading = false, refreshing = false, error = null) }
+                    onDone(true)
+                }
+                .onFailure { e ->
+                    _comments.update { it.copy(refreshing = false, error = if (it.items.isEmpty()) e.message else null) }
+                    onDone(false)
+                }
         }
     }
 

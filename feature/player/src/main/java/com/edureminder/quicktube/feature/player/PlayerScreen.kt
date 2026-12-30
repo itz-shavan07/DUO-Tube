@@ -83,8 +83,12 @@ fun PlayerScreen(onBack: () -> Unit, onPip: () -> Unit = {}) {
     val current = state.current ?: return
 
     if (fullscreen || inPip) {
-        VideoPlayerBox(controller, state, Modifier.fillMaxSize(), fullscreen = true, onToggleFullscreen = { fullscreen = false },
-            onCollapse = if (inPip) null else { { leave(toPip = true) } }, overlayControls = !inPip, onPip = { leave(toPip = true) })
+        val remoteUrl = current.uri.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        VideoPlayerBox(
+            controller, state, Modifier.fillMaxSize(), fullscreen = true, onToggleFullscreen = { fullscreen = false },
+            onCollapse = if (inPip) null else { { leave(toPip = true) } }, overlayControls = !inPip, onPip = { leave(toPip = true) },
+            castUrl = remoteUrl, castTitle = current.title, castStreamUrl = remoteUrl,
+        )
         return
     }
     val showVideo = current.isVideo && !state.audioOnly
