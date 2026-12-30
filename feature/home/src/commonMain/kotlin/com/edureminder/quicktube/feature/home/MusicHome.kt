@@ -205,14 +205,14 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Hybrid Music top mode switcher
+        // VidMate-inspired Music discovery tabs
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(listOf("Vibes", "Explore", "Library", "Activity")) { i, label ->
+                itemsIndexed(listOf("Discover", "New Releases", "Charts", "Moods & Genres", "Playlists", "My Music")) { i, label ->
                     QtChip(label, mode == i, { mode = i })
                 }
             }
@@ -235,7 +235,23 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
         }
 
         when (mode) {
-            0 -> VibesFeedView(
+            1 -> NewReleasesView(
+                shelves = ui.shelves,
+                loading = ui.loading,
+                error = ui.error,
+                onRetry = { vm.select(ui.mood, refresh = true) },
+                actions = actions,
+                onDownload = onDownload,
+            )
+            2 -> ChartsRankedView(
+                tracks = allPlayableTracks,
+                loading = ui.loading,
+                error = ui.error,
+                onRetry = { vm.select(ui.mood, refresh = true) },
+                actions = actions,
+                onDownload = onDownload,
+            )
+            3 -> VibesFeedView(
                 tracks = allPlayableTracks,
                 loading = ui.loading,
                 error = ui.error,
@@ -255,18 +271,27 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
                 onDismissTrack = { url -> dismissedUrls = dismissedUrls + url },
                 onOpenServices = { showServices = true },
             )
-            2 -> MusicLibraryView(actions = actions, songs = allPlayableTracks)
-            3 -> MusicActivityView(shelves = ui.shelves, actions = actions, onDownload = onDownload)
+            4 -> MusicPlaylistsTabView(
+                shelves = ui.shelves,
+                loading = ui.loading,
+                error = ui.error,
+                onRetry = { vm.select(ui.mood, refresh = true) },
+                actions = actions,
+            )
+            5 -> MusicLibraryView(actions = actions, songs = allPlayableTracks)
             else -> Column(Modifier.fillMaxSize()) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(moods) { i, m -> QtChip(m.label, ui.mood == i, { vm.select(i) }) }
                 }
                 AnimatedContent(ui.mood to ui.loading, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "mood") { (_, loading) ->
                     when {
-                        loading -> TilesSkeleton()
+                        loading -> com.edureminder.quicktube.core.ui.DuoBrandedLoader("Loading music…")
                         ui.error != null && ui.shelves.isEmpty() -> ErrorBox(ui.error!!, { vm.select(ui.mood, refresh = true) })
                         else -> PullToRefreshBox(ui.refreshing, onRefresh = { vm.select(ui.mood, refresh = true) }, Modifier.fillMaxSize()) {
                             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + LocalBottomBarHeight.current)) {
+                                item(key = "services") {
+                                    ConnectedMusicStrip(actions = actions, onOpenServices = { showServices = true })
+                                }
                                 item(key = "mine") { MyPlaylists(actions) }
                                 items(ui.shelves, key = { it.title }) { shelf ->
                                     Column(Modifier.padding(top = 18.dp)) {
@@ -297,6 +322,177 @@ internal fun MusicHome(actions: HomeActions, onDownload: (MediaItem) -> Unit) {
 
     if (showServices) {
         MusicServicesAndAudioSheet(actions = actions, onDismiss = { showServices = false })
+    }
+}
+
+@Composable
+private fun ConnectedMusicStrip(actions: HomeActions, onOpenServices: () -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        actions.openSpotifyAccount?.let { openSpotify ->
+            item(key = "srv_spotify") {
+                QtChip("Spotify", false, openSpotify, icon = QtIcons.MusicNote)
+            }
+        }
+        actions.openYouTubeAccount?.let {
+            item(key = "srv_ytstudio") {
+                QtChip("YouTube Studio", false, { actions.openUrl("https://studio.youtube.com/") }, icon = com.edureminder.quicktube.core.designsystem.icon.BrandIcons.YouTube)
+            }
+        }
+        item(key = "srv_more") {
+            QtChip("Audio & EQ", false, onOpenServices, icon = QtIcons.Tune)
+        }
+    }
+}
+
+@Composable
+private fun NewReleasesView(
+    shelves: List<MusicShelf>,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    actions: HomeActions,
+    onDownload: (MediaItem) -> Unit,
+) {
+    val songs = remember(shelves) {
+        val preferred = shelves.filter { it.title.contains("New", ignoreCase = true) && it.style.playable }.flatMap { it.items }
+        (preferred.ifEmpty { shelves.filter { it.style.playable }.flatMap { it.items } }).distinctBy { it.url }
+    }
+    when {
+        loading && songs.isEmpty() -> com.edureminder.quicktube.core.ui.DuoBrandedLoader("Loading new releases…")
+        error != null && songs.isEmpty() -> ErrorBox(error, onRetry)
+        else -> LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + LocalBottomBarHeight.current),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "nr_head") {
+                Text("New releases", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(vertical = 4.dp))
+            }
+            itemsIndexed(songs, key = { _, it -> "nr_${it.url}" }) { i, item ->
+                Box(Modifier.liquidGlass(RoundedCornerShape(18.dp), QtGlassIntensity.REGULAR)) {
+                    SongRow(item, onPlay = { actions.playMusic(songs, i) }, onDownload = { onDownload(item) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartsRankedView(
+    tracks: List<MediaItem>,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    actions: HomeActions,
+    onDownload: (MediaItem) -> Unit,
+) {
+    val ex = LocalQtExtras.current
+    when {
+        loading && tracks.isEmpty() -> com.edureminder.quicktube.core.ui.DuoBrandedLoader("Loading charts…")
+        error != null && tracks.isEmpty() -> ErrorBox(error, onRetry)
+        else -> LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + LocalBottomBarHeight.current),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "charts_head") {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Top charts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    Row(
+                        Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED, tint = ex.brandStart)
+                            .pressable(scaleDown = 0.92f, onClick = { if (tracks.isNotEmpty()) actions.playMusic(tracks, 0) })
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(QtIcons.Play, null, tint = ex.brandStart, modifier = Modifier.size(16.dp))
+                        Text("Play all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            itemsIndexed(tracks.take(30), key = { _, it -> "chart_${it.url}" }) { i, item ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .liquidGlass(RoundedCornerShape(18.dp), QtGlassIntensity.REGULAR, tint = if (i < 3) ex.brandStart else null)
+                        .pressable(scaleDown = 0.98f, onClick = { actions.playMusic(tracks, i) })
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${i + 1}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (i < 3) ex.brandStart else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(28.dp),
+                    )
+                    Thumbnail(item.thumbnail, Modifier.size(52.dp), corner = 10)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOf(item.uploader, Format.duration(item.durationSec).takeIf { item.durationSec > 0 }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    QtIconButton(
+                        icon = QtIcons.Download,
+                        contentDescription = "Download",
+                        onClick = { onDownload(item) },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 40.dp,
+                        iconSize = 19.dp,
+                        style = QtIconStyle.TINTED,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicPlaylistsTabView(
+    shelves: List<MusicShelf>,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    actions: HomeActions,
+) {
+    val curated = remember(shelves) { shelves.filter { it.style == ShelfStyle.PLAYLISTS }.flatMap { it.items }.distinctBy { it.url } }
+    when {
+        loading && curated.isEmpty() -> com.edureminder.quicktube.core.ui.DuoBrandedLoader("Loading playlists…")
+        error != null && curated.isEmpty() -> ErrorBox(error, onRetry)
+        else -> LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp + LocalBottomBarHeight.current),
+        ) {
+            item(key = "pl_mine") { MyPlaylists(actions) }
+            if (curated.isNotEmpty()) {
+                item(key = "pl_curated_head") {
+                    Text(
+                        "Featured playlists",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 10.dp),
+                    )
+                }
+                items(curated.chunked(2), key = { it.first().url }) { pair ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        pair.forEach { p ->
+                            Box(Modifier.weight(1f)) { PlaylistCard(p) { actions.openItem(p) } }
+                        }
+                        if (pair.size == 1) Box(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
     }
 }
 
