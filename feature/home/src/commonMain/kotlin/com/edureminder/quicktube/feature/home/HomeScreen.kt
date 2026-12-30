@@ -484,6 +484,23 @@ private fun DiscoverTab(
                                     )
                                 }
                             }
+                        } else {
+                            val hotTerms = remember {
+                                listOf("Trending songs", "Bhojpuri", "Hindi", "South movies", "Ringtone", "Sad song")
+                            }
+                            LazyRow(
+                                modifier = Modifier.padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(hotTerms, key = { "hot_$it" }) { term ->
+                                    QtChip(
+                                        text = term,
+                                        selected = false,
+                                        icon = QtIcons.TrendingUp,
+                                        onClick = { actions.openSearch(term) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -520,7 +537,7 @@ private fun DiscoverTab(
                         DashboardTile(
                             index = 3,
                             title = "Instagram",
-                            subtitle = "Reels & feed viewer",
+                            subtitle = "Built-in Reels & feed viewer",
                             icon = com.edureminder.quicktube.core.designsystem.icon.BrandIcons.Instagram,
                             tint = Color(0xFFE1306C),
                             onClick = { actions.openUrl("https://www.instagram.com/") },

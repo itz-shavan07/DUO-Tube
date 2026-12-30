@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** Asks the Home screen to show one of its tabs (e.g. the built-in YouTube from the Sites list). */
 object HomeTabs {
+    const val HOME = 0
     const val YOUTUBE = 1
+    const val MUSIC = 2
 
     private val _request = MutableStateFlow<Int?>(null)
     private val _selected = MutableStateFlow(0)

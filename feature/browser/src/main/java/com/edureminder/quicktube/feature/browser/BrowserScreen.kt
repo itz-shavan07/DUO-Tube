@@ -670,42 +670,78 @@ fun BrowserScreen(
             Spacer(Modifier.navigationBarsPadding())
         }
         // Subtle floating contextual controls for native chrome-less Instagram & Spotify.
-        // Spotify audio is DRM-protected, so the Download pill is shown ONLY for Instagram.
+        // Spotify audio is DRM-protected, so the Download & Paste pills are shown ONLY for Instagram.
         if (hideTopChrome && !silent) {
             Row(
-                Modifier.align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(start = 12.dp, bottom = if (isSpotify) 82.dp else 68.dp),
+                Modifier.align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 10.dp)
+                    .liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED)
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
             ) {
-                AnimatedVisibility(isInstagram && canDownload) {
-                    Row(
-                        Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.ELEVATED, tint = Color(0xFFE1306C))
-                            .pressable(scaleDown = 0.92f, onClick = { vm.download(isNative) })
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                if (ui.canGoBack) {
+                    Box(
+                        Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .pressable(scaleDown = 0.88f, onClick = { webView?.goBack() }),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(QtIcons.Download, "Download", tint = Color.White, modifier = Modifier.size(16.dp))
-                        Text("Download", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Icon(QtIcons.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                }
+                if (isInstagram) {
+                    Box(
+                        Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                            .pressable(scaleDown = 0.88f, onClick = {
+                                val clipText = context.getSystemService(ClipboardManager::class.java)
+                                    ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                val found = Urls.extractUrl(clipText)?.let { Urls.normalize(it) }
+                                when {
+                                    found != null && found.contains("instagram.com", ignoreCase = true) -> {
+                                        webView?.loadUrl(found)
+                                        Toast.makeText(context, "Opened link in Instagram viewer", Toast.LENGTH_SHORT).show()
+                                    }
+                                    else -> Toast.makeText(context, "Copy an Instagram Reel or post link first", Toast.LENGTH_SHORT).show()
+                                }
+                            }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(QtIcons.ContentPaste, "Paste Instagram link", tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                 }
                 Box(
-                    Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .pressable(scaleDown = 0.9f, onClick = { webView?.reload() }),
+                    Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .pressable(scaleDown = 0.88f, onClick = { webView?.reload() }),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(QtIcons.Refresh, "Reload page", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
                 Box(
-                    Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .pressable(scaleDown = 0.9f, onClick = onClose),
+                    Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .pressable(scaleDown = 0.88f, onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(QtIcons.Close, "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
+            AnimatedVisibility(
+                visible = isInstagram && canDownload,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.9f),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.9f),
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, bottom = 76.dp),
+            ) {
+                Row(
+                    Modifier.liquidGlass(RoundedCornerShape(50), QtGlassIntensity.PROMINENT, tint = Color(0xFFE1306C))
+                        .pressable(scaleDown = 0.92f, haptic = true, onClick = { vm.download(isNative) })
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(QtIcons.Download, "Download", tint = Color.White, modifier = Modifier.size(17.dp))
+                    Text("Download Reel", color = Color.White, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

@@ -29,7 +29,17 @@ class SearchViewModel(
         if (q.isBlank() || AdultContentFilter.isBlockedSearchText(q)) emptyList() else runCatching { media.suggestions(q).filterNot { AdultContentFilter.isBlockedSearchText(it) } }.getOrDefault(emptyList())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val hot = listOf("Top hits", "Trending songs", "Lofi", "Workout music", "Cartoon", "Natok", "Cricket highlights", "Taylor Swift")
+    val hot = listOf(
+        "Trending songs",
+        "Bhojpuri",
+        "Hindi",
+        "South movies",
+        "Ringtone",
+        "Sad song",
+        "Lofi",
+        "Workout music",
+        "Cricket highlights",
+    )
 
     fun remember(q: String) = viewModelScope.launch { history.add(q) }
     fun forget(q: String) = viewModelScope.launch { history.remove(q) }
@@ -65,7 +75,15 @@ class SearchResultsViewModel(private val media: MediaRepository) : ViewModel() {
         viewModelScope.launch {
             runCatching { media.search(query, filter) }
                 .onSuccess { p -> if (_ui.value.filter == filter) _ui.value = ResultsUi(filter, AdultContentFilter.filterMediaItems(p.items).distinctBy { it.url }, false, nextPage = p.nextPage) }
-                .onFailure { e -> if (_ui.value.filter == filter) _ui.value = ResultsUi(filter, loading = false, error = e.message ?: "Search failed") }
+                .onFailure { e ->
+                    if (_ui.value.filter == filter) {
+                        _ui.value = ResultsUi(
+                            filter,
+                            loading = false,
+                            error = com.edureminder.quicktube.core.common.FeedErrors.friendly(e.message, "Search failed. Tap to retry."),
+                        )
+                    }
+                }
         }
     }
 
