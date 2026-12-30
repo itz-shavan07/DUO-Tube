@@ -90,6 +90,7 @@ class HomeViewModel(
     /** The newest watch-history entry when "For you" was made: watching something since makes it out of date. */
     private var madeFrom: Long? = null
     private var loadJob: Job? = null
+    private val paginationGuard = com.edureminder.quicktube.core.common.FeedPaginationGuard()
 
     init {
         if (ytAccount != null) {
@@ -146,12 +147,14 @@ class HomeViewModel(
         loadJob = viewModelScope.launch {
             val page = runCatching { ytAccount?.loadHomeFeed(topic.token) }.getOrNull()
             if (page != null && !page.requiresReauth && page.items.isNotEmpty()) {
+                paginationGuard.reset()
+                val accepted = paginationGuard.acceptPage(page.items, page.continuation) { it.url }
                 _feed.update { cur ->
                     cur.copy(
-                        items = page.items.distinctBy { it.url },
+                        items = accepted.newItems,
                         loading = false,
                         refreshing = false,
-                        nextPage = page.continuation,
+                        nextPage = accepted.nextPage,
                         fromYouTubeAccount = true,
                         sessionExpired = false,
                         accountTopics = if (page.topics.isNotEmpty()) page.topics else updatedChips,
@@ -166,6 +169,7 @@ class HomeViewModel(
     fun selectCategory(c: FeedCategory) {
         if (c == _category.value && _feed.value.selectedTopicToken == null) return
         _category.value = c
+        paginationGuard.reset()
         _feed.value = FeedUi()
         loadFeed(false)
     }
@@ -186,9 +190,11 @@ class HomeViewModel(
                             accountPage.topics.isNotEmpty() -> accountPage.topics
                             else -> prevTopics
                         }
+                        paginationGuard.reset()
+                        val accepted = paginationGuard.acceptPage(accountPage.items, accountPage.continuation) { it.url }
                         _feed.value = FeedUi(
-                            items = accountPage.items.distinctBy { it.url },
-                            nextPage = accountPage.continuation,
+                            items = accepted.newItems,
+                            nextPage = accepted.nextPage,
                             accountTopics = chips,
                             selectedTopicToken = topicToken,
                             fromYouTubeAccount = true,
@@ -198,9 +204,11 @@ class HomeViewModel(
                     } else if (accountPage?.requiresReauth == true) {
                         val fallback = runCatching { forYou.load(c) }.getOrNull()
                         if (fallback != null) {
+                            paginationGuard.reset()
+                            val accepted = paginationGuard.acceptPage(fallback.items, fallback.nextPage) { it.url }
                             _feed.value = FeedUi(
-                                items = fallback.items.distinctBy { it.url },
-                                nextPage = fallback.nextPage,
+                                items = accepted.newItems,
+                                nextPage = accepted.nextPage,
                                 fromYouTubeAccount = false,
                                 sessionExpired = true,
                             )
@@ -210,9 +218,11 @@ class HomeViewModel(
                 } else if (c == FeedCategory.SUBSCRIPTIONS) {
                     val subPage = runCatching { ytAccount.loadSubscriptionsFeed() }.getOrNull()
                     if (subPage != null && !subPage.requiresReauth && subPage.items.isNotEmpty()) {
+                        paginationGuard.reset()
+                        val accepted = paginationGuard.acceptPage(subPage.items, subPage.continuation) { it.url }
                         _feed.value = FeedUi(
-                            items = subPage.items.distinctBy { it.url },
-                            nextPage = subPage.continuation,
+                            items = accepted.newItems,
+                            nextPage = accepted.nextPage,
                             fromYouTubeAccount = true,
                             sessionExpired = false,
                         )
@@ -225,16 +235,24 @@ class HomeViewModel(
             runCatching { forYou.load(c) }
                 .onSuccess { p ->
                     if (c == FeedCategory.FOR_YOU) madeFrom = newest ?: 0L
+                    paginationGuard.reset()
+                    val accepted = paginationGuard.acceptPage(p.items, p.nextPage) { it.url }
                     _feed.value = FeedUi(
-                        items = p.items.distinctBy { it.url },
-                        nextPage = p.nextPage,
+                        items = accepted.newItems,
+                        nextPage = accepted.nextPage,
                         fromYouTubeAccount = false,
                         sessionExpired = acc.connected && acc.feedEnabled && c == FeedCategory.FOR_YOU && ytAccount?.hasSession() == false,
                     )
                 }
                 .onFailure { e ->
                     if (e is CancellationException) throw e
-                    _feed.update { it.copy(loading = false, refreshing = false, error = e.message ?: "Error") }
+                    _feed.update {
+                        it.copy(
+                            loading = false,
+                            refreshing = false,
+                            error = com.edureminder.quicktube.core.common.FeedErrors.friendly(e.message),
+                        )
+                    }
                 }
         }
     }
@@ -255,11 +273,12 @@ class HomeViewModel(
                     else ytAccount.loadHomeFeed(s.nextPage)
                 }.getOrNull()
                 if (c != _category.value) return@launch
-                if (res != null && res.items.isNotEmpty()) {
+                if (res != null) {
+                    val accepted = paginationGuard.acceptPage(res.items, res.continuation) { it.url }
                     _feed.update {
                         it.copy(
-                            items = (it.items + res.items).distinctBy { i -> i.url },
-                            nextPage = res.continuation,
+                            items = it.items + accepted.newItems,
+                            nextPage = accepted.nextPage,
                             loadingMore = false,
                         )
                     }
@@ -272,7 +291,8 @@ class HomeViewModel(
             runCatching { forYou.load(c, s.nextPage) }
                 .onSuccess { p ->
                     if (c != _category.value) return@onSuccess
-                    _feed.update { it.copy(items = (it.items + p.items).distinctBy { i -> i.url }, nextPage = p.nextPage, loadingMore = false) }
+                    val accepted = paginationGuard.acceptPage(p.items, p.nextPage) { it.url }
+                    _feed.update { it.copy(items = it.items + accepted.newItems, nextPage = accepted.nextPage, loadingMore = false) }
                 }
                 .onFailure { _feed.update { it.copy(loadingMore = false, nextPage = null) } }
         }

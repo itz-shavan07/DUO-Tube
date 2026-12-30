@@ -66,11 +66,11 @@ class PlaybackService : MediaSessionService() {
         val retryPolicy = object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(4) {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
                 val httpErr = loadErrorInfo.exception as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
-                // Don't waste retries on hard 403/404/410 expired URLs so VideoViewModel can immediately re-extract a fresh stream.
-                if (httpErr != null && (httpErr.responseCode == 403 || httpErr.responseCode == 404 || httpErr.responseCode == 410)) {
+                // Don't waste retries on hard client/auth/captcha/expired status codes so VideoViewModel can recover cleanly.
+                if (httpErr != null && !com.edureminder.quicktube.core.common.RetryBackoff.shouldRetryHttpStatus(httpErr.responseCode)) {
                     return C.TIME_UNSET
                 }
-                return super.getRetryDelayMsFor(loadErrorInfo).coerceAtMost(4_000L)
+                return com.edureminder.quicktube.core.common.RetryBackoff.delayMs(loadErrorInfo.errorCount)
             }
         }
         val defaultMediaSource = DefaultMediaSourceFactory(dataSource, LongMp4ExtractorsFactory(this))

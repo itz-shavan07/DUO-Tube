@@ -45,7 +45,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,12 +125,14 @@ class YouTubeSearchViewModel(
     private val _ui = MutableStateFlow(YtSearchUi())
     val ui: StateFlow<YtSearchUi> = _ui
     private var job: Job? = null
+    private val paginationGuard = com.edureminder.quicktube.core.common.FeedPaginationGuard()
 
     fun search(query: String, filter: SearchFilter = _ui.value.filter) {
         val q = query.trim()
         if (q.isEmpty()) return
         typed.value = q
         job?.cancel()
+        paginationGuard.reset()
         if (AdultContentFilter.isBlockedText(q)) {
             _ui.value = YtSearchUi(query = q, filter = filter, error = AdultContentFilter.BLOCKED_MESSAGE)
             return
@@ -140,8 +141,14 @@ class YouTubeSearchViewModel(
         _ui.value = YtSearchUi(query = q, filter = filter, loading = true)
         job = viewModelScope.launch {
             runCatching { media.search(q, filter) }
-                .onSuccess { p -> _ui.value = YtSearchUi(q, filter, AdultContentFilter.filterMediaItems(p.items).distinctBy { it.url }, nextPage = p.nextPage) }
-                .onFailure { e -> _ui.value = YtSearchUi(q, filter, error = e.message ?: "Search failed") }
+                .onSuccess { p ->
+                    val filtered = AdultContentFilter.filterMediaItems(p.items)
+                    val accepted = paginationGuard.acceptPage(filtered, p.nextPage) { it.url }
+                    _ui.value = YtSearchUi(q, filter, accepted.newItems, nextPage = accepted.nextPage)
+                }
+                .onFailure { e ->
+                    _ui.value = YtSearchUi(q, filter, error = com.edureminder.quicktube.core.common.FeedErrors.friendly(e.message, "Search failed. Tap to retry."))
+                }
         }
     }
 
@@ -157,7 +164,11 @@ class YouTubeSearchViewModel(
         _ui.update { it.copy(loadingMore = true) }
         job = viewModelScope.launch {
             runCatching { media.search(q, s.filter, s.nextPage) }
-                .onSuccess { p -> _ui.update { it.copy(items = (it.items + AdultContentFilter.filterMediaItems(p.items)).distinctBy { i -> i.url }, nextPage = p.nextPage, loadingMore = false) } }
+                .onSuccess { p ->
+                    val filtered = AdultContentFilter.filterMediaItems(p.items)
+                    val accepted = paginationGuard.acceptPage(filtered, p.nextPage) { it.url }
+                    _ui.update { it.copy(items = it.items + accepted.newItems, nextPage = accepted.nextPage, loadingMore = false) }
+                }
                 .onFailure { _ui.update { it.copy(loadingMore = false, nextPage = null) } }
         }
     }
@@ -165,6 +176,7 @@ class YouTubeSearchViewModel(
     /** Back to the trending feed. */
     fun clear() {
         job?.cancel()
+        paginationGuard.reset()
         typed.value = ""
         _ui.value = YtSearchUi()
     }
@@ -507,10 +519,7 @@ private fun Results(
             ui.items.isEmpty() -> EmptyBox("No results", "Try different keywords", Modifier.fillMaxSize().padding(top = top))
             ui.filter == SearchFilter.SHORTS -> {
                 val grid = rememberLazyGridState()
-                LaunchedEffect(grid) {
-                    snapshotFlow { grid.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index ?: 0 >= it.totalItemsCount - 6 } }
-                        .distinctUntilChanged().collect { if (it) onMore() }
-                }
+                grid.OnNearEnd(buffer = com.edureminder.quicktube.core.common.FeedPaginationGuard.DEFAULT_PREFETCH_THRESHOLD) { onMore() }
                 // Two Shorts side by side on phones; more columns as the window widens (each stays ~170–240dp wide).
                 LazyVerticalGrid(
                     GridCells.Adaptive(170.dp), state = grid,

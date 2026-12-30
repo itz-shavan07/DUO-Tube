@@ -114,10 +114,11 @@ fun WatchHistoryScreen(onBack: () -> Unit, onOpen: (MediaItem) -> Unit) {
                         e.title.lowercase().contains(q) ||
                         e.uploader.orEmpty().lowercase().contains(q)
                     val isMusic = e.key.startsWith("music:") || e.uploader.orEmpty().contains("Topic", ignoreCase = true) || e.uploader.orEmpty().contains("VEVO", ignoreCase = true)
+                    val isShort = com.edureminder.quicktube.core.common.ShortsClassifier.isShortMs(e.pageUrl, e.durationMs)
                     val matchesFilter = when (filter) {
-                        "Shorts" -> (e.pageUrl?.contains("/shorts/") == true) || (e.durationMs in 1..65_000L)
+                        "Shorts" -> isShort
                         "Music" -> isMusic
-                        "Videos" -> !isMusic && (e.pageUrl?.contains("/shorts/") != true) && (e.durationMs == 0L || e.durationMs > 65_000L)
+                        "Videos" -> !isMusic && !isShort
                         else -> true
                     }
                     matchesQuery && matchesFilter
