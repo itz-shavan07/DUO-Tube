@@ -5,13 +5,24 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.edureminder.quicktube.chat.matrix.MatrixPlatformInit
 import com.edureminder.quicktube.chat.matrix.push.MatrixPushManager
 import com.edureminder.quicktube.chat.matrix.rtc.MatrixRtcManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.ClientBuilder
@@ -28,6 +39,15 @@ import org.matrix.rustcomponents.sdk.MsgLikeKind
 import org.matrix.rustcomponents.sdk.ProfileDetails
 import org.matrix.rustcomponents.sdk.RecoveryState
 import org.matrix.rustcomponents.sdk.Room
+import org.matrix.rustcomponents.sdk.RoomList
+import org.matrix.rustcomponents.sdk.RoomListDynamicEntriesController
+import org.matrix.rustcomponents.sdk.RoomListEntriesDynamicFilterKind
+import org.matrix.rustcomponents.sdk.RoomListEntriesListener
+import org.matrix.rustcomponents.sdk.RoomListEntriesUpdate
+import org.matrix.rustcomponents.sdk.RoomListEntriesWithDynamicAdaptersResult
+import org.matrix.rustcomponents.sdk.RoomListLoadingState
+import org.matrix.rustcomponents.sdk.RoomListLoadingStateListener
+import org.matrix.rustcomponents.sdk.RoomListService
 import org.matrix.rustcomponents.sdk.Session
 import org.matrix.rustcomponents.sdk.SessionVerificationController
 import org.matrix.rustcomponents.sdk.SessionVerificationControllerDelegate
@@ -35,6 +55,8 @@ import org.matrix.rustcomponents.sdk.SessionVerificationData
 import org.matrix.rustcomponents.sdk.SessionVerificationRequestDetails
 import org.matrix.rustcomponents.sdk.SlidingSyncVersion
 import org.matrix.rustcomponents.sdk.SyncService
+import org.matrix.rustcomponents.sdk.SyncServiceState
+import org.matrix.rustcomponents.sdk.SyncServiceStateObserver
 import org.matrix.rustcomponents.sdk.TaskHandle
 import org.matrix.rustcomponents.sdk.Timeline
 import org.matrix.rustcomponents.sdk.TimelineConfiguration
@@ -50,8 +72,14 @@ import org.matrix.rustcomponents.sdk.messageEventContentFromMarkdown
 import org.matrix.rustcomponents.sdk.use
 import uniffi.matrix_sdk_ui.TimelineReadReceiptTracking
 import java.io.File
+import java.security.InvalidAlgorithmParameterException
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -182,17 +210,33 @@ class MatrixConversation internal constructor(
 
 class MatrixClientRepository(context: Context) {
     private val appContext = context.applicationContext
-    private val sessionStore = EncryptedMatrixSessionStore(appContext)
+    private val dataDirectory = File(appContext.filesDir, "matrix/session-data")
+    private val cacheDirectory = File(appContext.cacheDir, "matrix/session-cache")
+    private val sessionStore = EncryptedMatrixSessionStore(
+        context = appContext,
+        onCorruptedSessionCleared = { wipeSessionStorage() },
+    )
     private val mediaManager = MatrixMediaManager(appContext)
     private val deviceApi = MatrixDeviceApi()
     val pushManager = MatrixPushManager(appContext)
     val rtcManager = MatrixRtcManager(appContext)
 
-    private val dataDirectory = File(appContext.filesDir, "matrix/session-data")
-    private val cacheDirectory = File(appContext.cacheDir, "matrix/session-cache")
+    private val sessionMutex = Mutex()
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val roomsRefreshRequests = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
 
     @Volatile private var client: Client? = null
     @Volatile private var syncService: SyncService? = null
+    @Volatile private var syncStateHandle: TaskHandle? = null
+    @Volatile private var roomListService: RoomListService? = null
+    @Volatile private var roomList: RoomList? = null
+    @Volatile private var roomListLoadingHandle: TaskHandle? = null
+    @Volatile private var roomListEntriesResult: RoomListEntriesWithDynamicAdaptersResult? = null
+    @Volatile private var roomListEntriesHandle: TaskHandle? = null
+    @Volatile private var roomListController: RoomListDynamicEntriesController? = null
     @Volatile private var activeSession: Session? = null
     @Volatile private var verificationController: SessionVerificationController? = null
     @Volatile private var activePushConfig: MatrixPushConfig = MatrixPushConfig()
@@ -200,7 +244,22 @@ class MatrixClientRepository(context: Context) {
     private val mutableVerificationStatus = MutableStateFlow(MatrixVerificationStatus())
     val verificationStatus: StateFlow<MatrixVerificationStatus> = mutableVerificationStatus.asStateFlow()
 
+    private val mutableRoomsState = MutableStateFlow<List<MatrixRoomSummary>>(emptyList())
+    val roomsState: StateFlow<List<MatrixRoomSummary>> = mutableRoomsState.asStateFlow()
+
+    private val mutableSyncError = MutableStateFlow<String?>(null)
+    val syncError: StateFlow<String?> = mutableSyncError.asStateFlow()
+
     val callState: StateFlow<MatrixCallState> = rtcManager.callState
+
+    init {
+        repoScope.launch {
+            roomsRefreshRequests.collect {
+                delay(200L)
+                refreshRoomsSnapshot()
+            }
+        }
+    }
 
     suspend fun login(homeserver: String, username: String, password: String): MatrixAccount =
         withContext(Dispatchers.IO) {
@@ -210,69 +269,124 @@ class MatrixClientRepository(context: Context) {
             val inferred = MatrixValidation.inferHomeserverFromMatrixId(cleanUser)
             val effectiveHomeserver = if (
                 inferred != null &&
-                (homeserver.isBlank() || homeserver.trim().trimEnd('/').equals("https://matrix.org", ignoreCase = true))
+                (homeserver.isBlank() || MatrixValidation.isMatrixOrgServer(homeserver))
             ) {
                 inferred
             } else {
                 homeserver
             }
             val server = MatrixValidation.validateHomeserver(effectiveHomeserver)
-            dataDirectory.mkdirs()
-            cacheDirectory.mkdirs()
 
-            val newClient = buildClient(server)
-            try {
-                val loginDetails = runCatching { newClient.homeserverLoginDetails() }.getOrNull()
-                if (loginDetails != null) {
-                    val supportsPassword = loginDetails.supportsPasswordLogin()
-                    val supportsBrowser = loginDetails.supportsOauthLogin() || loginDetails.supportsSsoLogin()
-                    runCatching { loginDetails.close() }
-                    if (!supportsPassword && supportsBrowser) {
-                        throw IllegalStateException(
-                            "This homeserver requires browser (SSO/OAuth) sign-in instead of password login.",
-                        )
+            sessionMutex.withLock {
+                // Tear down any previous client and wipe stale/corrupted SQLite state before a fresh sign-in.
+                resetClientStateLocked(clearStoredSession = false, wipeStorage = true)
+                dataDirectory.mkdirs()
+                cacheDirectory.mkdirs()
+
+                val newClient = buildClient(server)
+                var savedSession = false
+                try {
+                    val loginDetails = try {
+                        newClient.homeserverLoginDetails()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        null
                     }
+                    if (loginDetails != null) {
+                        val supportsPassword = loginDetails.supportsPasswordLogin()
+                        val supportsBrowser = loginDetails.supportsOauthLogin() || loginDetails.supportsSsoLogin()
+                        runCatching { loginDetails.close() }
+                        if (!supportsPassword && supportsBrowser) {
+                            throw IllegalStateException(
+                                "This homeserver requires browser (SSO/OAuth) sign-in instead of password login.",
+                            )
+                        }
+                    }
+                    newClient.login(cleanUser, password, "DUO Tube", null)
+                    val session = newClient.session()
+                    sessionStore.save(session)
+                    savedSession = true
+                    activeSession = session
+                    client = newClient
+                    startSync(newClient)
+                    attachVerificationListener(newClient)
+                    pushManager.ensureNotificationChannels()
+                    val account = loadAccountSummary(newClient, session)
+                    roomsRefreshRequests.tryEmit(Unit)
+                    account
+                } catch (ce: CancellationException) {
+                    stopSyncAndObservers()
+                    client = null
+                    activeSession = null
+                    verificationController = null
+                    mutableRoomsState.value = emptyList()
+                    mutableSyncError.value = null
+                    mutableVerificationStatus.value = MatrixVerificationStatus()
+                    if (savedSession) sessionStore.clear()
+                    runCatching { newClient.close() }
+                    throw ce
+                } catch (error: Throwable) {
+                    stopSyncAndObservers()
+                    client = null
+                    activeSession = null
+                    verificationController = null
+                    mutableRoomsState.value = emptyList()
+                    mutableSyncError.value = null
+                    mutableVerificationStatus.value = MatrixVerificationStatus()
+                    if (savedSession) sessionStore.clear()
+                    runCatching { newClient.close() }
+                    throw IllegalStateException(
+                        MatrixValidation.friendlyLoginError(error.message, server),
+                    )
                 }
-                newClient.login(cleanUser, password, "DUO Tube", null)
-                val session = newClient.session()
-                sessionStore.save(session)
-                activeSession = session
-                client = newClient
-                startSync(newClient)
-                attachVerificationListener(newClient)
-                pushManager.ensureNotificationChannels()
-                loadAccountSummary(newClient, session)
-            } catch (error: Throwable) {
-                runCatching { newClient.close() }
-                throw IllegalStateException(
-                    MatrixValidation.friendlyLoginError(error.message, server),
-                )
             }
         }
 
     suspend fun restoreSession(): MatrixAccount? = withContext(Dispatchers.IO) {
-        client?.let { active ->
-            val session = activeSession ?: sessionStore.read()
-            return@withContext if (session != null) loadAccountSummary(active, session)
-            else MatrixAccount(active.userId(), active.homeserver(), active.deviceId())
-        }
-        val session = sessionStore.read() ?: return@withContext null
-        dataDirectory.mkdirs()
-        cacheDirectory.mkdirs()
-        val restored = buildClient(MatrixValidation.validateHomeserver(session.homeserverUrl))
-        try {
-            restored.restoreSession(session)
-            activeSession = session
-            client = restored
-            startSync(restored)
-            attachVerificationListener(restored)
-            pushManager.ensureNotificationChannels()
-            loadAccountSummary(restored, session)
-        } catch (error: Throwable) {
-            runCatching { restored.close() }
-            throw IllegalStateException(
-                MatrixValidation.sanitizeErrorMessage(error.message, "Could not restore the Matrix session."),
-            )
+        sessionMutex.withLock {
+            client?.let { active ->
+                val session = activeSession ?: sessionStore.read()
+                return@withLock if (session != null) loadAccountSummary(active, session)
+                else MatrixAccount(active.userId(), active.homeserver(), active.deviceId())
+            }
+            val session = sessionStore.read() ?: return@withLock null
+            dataDirectory.mkdirs()
+            cacheDirectory.mkdirs()
+            val restored = buildClient(MatrixValidation.validateHomeserver(session.homeserverUrl))
+            try {
+                restored.restoreSession(session)
+                activeSession = session
+                client = restored
+                startSync(restored)
+                attachVerificationListener(restored)
+                pushManager.ensureNotificationChannels()
+                val account = loadAccountSummary(restored, session)
+                roomsRefreshRequests.tryEmit(Unit)
+                account
+            } catch (ce: CancellationException) {
+                stopSyncAndObservers()
+                client = null
+                activeSession = null
+                verificationController = null
+                mutableRoomsState.value = emptyList()
+                mutableSyncError.value = null
+                mutableVerificationStatus.value = MatrixVerificationStatus()
+                runCatching { restored.close() }
+                throw ce
+            } catch (error: Throwable) {
+                stopSyncAndObservers()
+                client = null
+                activeSession = null
+                verificationController = null
+                mutableRoomsState.value = emptyList()
+                mutableSyncError.value = null
+                mutableVerificationStatus.value = MatrixVerificationStatus()
+                runCatching { restored.close() }
+                throw IllegalStateException(
+                    MatrixValidation.sanitizeErrorMessage(error.message, "Could not restore the Matrix session."),
+                )
+            }
         }
     }
 
@@ -281,7 +395,9 @@ class MatrixClientRepository(context: Context) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
         val joined = active.joinRoomByIdOrAlias(value, emptyList())
         try {
-            toRoomSummary(joined)
+            val summary = toRoomSummary(joined)
+            roomsRefreshRequests.tryEmit(Unit)
+            summary
         } finally {
             runCatching { joined.close() }
         }
@@ -289,13 +405,9 @@ class MatrixClientRepository(context: Context) {
 
     suspend fun rooms(): List<MatrixRoomSummary> = withContext(Dispatchers.IO) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
-        active.rooms().map { room ->
-            try {
-                toRoomSummary(room)
-            } finally {
-                runCatching { room.close() }
-            }
-        }.sortedBy { it.name.lowercase() }
+        val list = readRooms(active)
+        mutableRoomsState.value = list
+        list
     }
 
     suspend fun openRoom(roomId: String, threadRootEventId: String? = null): MatrixConversation =
@@ -370,6 +482,11 @@ class MatrixClientRepository(context: Context) {
                     onOpenThread = { rootId -> openRoom(roomId, rootId) },
                     onDeclineCall = { r, eventId -> rtcManager.declineIncomingCall(r, eventId) },
                 )
+            } catch (ce: CancellationException) {
+                runCatching { handle?.destroy() }
+                runCatching { timeline?.close() }
+                runCatching { room.close() }
+                throw ce
             } catch (error: Throwable) {
                 runCatching { handle?.destroy() }
                 runCatching { timeline?.close() }
@@ -383,7 +500,7 @@ class MatrixClientRepository(context: Context) {
     /** Attaches the verification delegate immediately so incoming requests are never missed. */
     private suspend fun attachVerificationListener(active: Client) {
         if (verificationController != null) return
-        runCatching {
+        try {
             val controller = active.getSessionVerificationController()
             controller.setDelegate(object : SessionVerificationControllerDelegate {
                 override fun didReceiveVerificationRequest(details: SessionVerificationRequestDetails) {
@@ -446,6 +563,10 @@ class MatrixClientRepository(context: Context) {
                 }
             })
             verificationController = controller
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            // Non-fatal during initial sign-in; startDeviceVerification retries lazily.
         }
     }
 
@@ -470,8 +591,13 @@ class MatrixClientRepository(context: Context) {
         val sender = requireNotNull(status.senderId) { "No incoming verification request is waiting." }
         val flow = requireNotNull(status.flowId) { "Verification request is missing its flow ID." }
         controller.acknowledgeVerificationRequest(sender, flow)
+        mutableVerificationStatus.value = status.copy(
+            message = "Accepting verification request…",
+            isActive = true,
+        )
         controller.acceptVerificationRequest()
-        controller.startSasVerification()
+        // Do not call startSasVerification() immediately before acceptance propagates;
+        // didAcceptVerificationRequest() sets awaitingStartSas = true so the user or delegate triggers it safely.
     }
 
     suspend fun declineIncomingVerification() = withContext(Dispatchers.IO) {
@@ -547,7 +673,7 @@ class MatrixClientRepository(context: Context) {
 
     suspend fun prepareRoomCall(roomId: String, roomTitle: String = "", isVideo: Boolean) {
         val active = requireNotNull(client) { "Connect a Matrix account first." }
-        val room = active.rooms().firstOrNull { it.id() == roomId }
+        val room = findRoom(active, roomId)
             ?: throw IllegalStateException("Open the room before starting a call.")
         val displayTitle = roomTitle.ifBlank { runCatching { room.displayName() }.getOrNull().orEmpty().ifBlank { "Private Call" } }
         rtcManager.startOrJoinCall(
@@ -576,39 +702,128 @@ class MatrixClientRepository(context: Context) {
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
-        val activeSync = syncService
+        sessionMutex.withLock {
+            // Finish LiveKit teardown and send MSC3401 leave event while client and room DB are still open.
+            runCatching { rtcManager.awaitEndOrDismissCall() }
+            pushManager.clearDedupCache()
+
+            val activeClient = client
+            val pushCfg = activePushConfig
+            if (activeClient != null && pushCfg.registered) {
+                runCatching { pushManager.deleteHttpPusher(activeClient, pushCfg) }
+            }
+
+            activePushConfig = MatrixPushConfig()
+            resetClientStateLocked(clearStoredSession = true, wipeStorage = true, logoutRemote = true)
+            mediaManager.clearAllCaches()
+        }
+    }
+
+    private suspend fun resetClientStateLocked(
+        clearStoredSession: Boolean,
+        wipeStorage: Boolean,
+        logoutRemote: Boolean = false,
+    ) {
         val activeClient = client
         val activeVerification = verificationController
-        val pushCfg = activePushConfig
-
-        syncService = null
         client = null
         activeSession = null
         verificationController = null
-        activePushConfig = MatrixPushConfig()
         mutableVerificationStatus.value = MatrixVerificationStatus()
-        rtcManager.endOrDismissCall()
-        pushManager.clearDedupCache()
+        mutableRoomsState.value = emptyList()
+        mutableSyncError.value = null
 
-        if (activeClient != null && pushCfg.registered) {
-            runCatching { pushManager.deleteHttpPusher(activeClient, pushCfg) }
-        }
+        stopSyncAndObservers()
         runCatching { activeVerification?.close() }
+        if (activeClient != null) {
+            if (logoutRemote) {
+                runCatching { activeClient.logout() }
+            }
+            runCatching { activeClient.close() }
+        }
+        if (clearStoredSession) {
+            sessionStore.clear()
+        }
+        if (wipeStorage) {
+            wipeSessionStorage()
+        }
+    }
+
+    private suspend fun stopSyncAndObservers() {
+        val stateHandle = syncStateHandle
+        val loadingHandle = roomListLoadingHandle
+        val entriesHandle = roomListEntriesHandle
+        val entriesResult = roomListEntriesResult
+        val controller = roomListController
+        val list = roomList
+        val listService = roomListService
+        val activeSync = syncService
+
+        syncStateHandle = null
+        roomListLoadingHandle = null
+        roomListEntriesHandle = null
+        roomListEntriesResult = null
+        roomListController = null
+        roomList = null
+        roomListService = null
+        syncService = null
+
+        runCatching { entriesHandle?.destroy() }
+        runCatching { loadingHandle?.destroy() }
+        runCatching { stateHandle?.destroy() }
+        runCatching { controller?.close() }
+        runCatching { entriesResult?.close() }
+        runCatching { list?.close() }
+        runCatching { listService?.close() }
         if (activeSync != null) {
             runCatching { activeSync.stop() }
             runCatching { activeSync.close() }
         }
-        if (activeClient != null) {
-            runCatching { activeClient.logout() }
-            runCatching { activeClient.close() }
+    }
+
+    private fun wipeSessionStorage() {
+        runCatching { dataDirectory.deleteRecursively() }
+        runCatching { cacheDirectory.deleteRecursively() }
+    }
+
+    private fun findRoom(active: Client, roomId: String): Room? {
+        var matched: Room? = null
+        for (room in active.rooms()) {
+            if (matched == null && room.id() == roomId) {
+                matched = room
+            } else {
+                runCatching { room.close() }
+            }
         }
-        sessionStore.clear()
-        mediaManager.clearAllCaches()
-        dataDirectory.deleteRecursively()
-        cacheDirectory.deleteRecursively()
+        return matched
+    }
+
+    private suspend fun readRooms(active: Client): List<MatrixRoomSummary> =
+        active.rooms().map { room ->
+            try {
+                toRoomSummary(room)
+            } finally {
+                runCatching { room.close() }
+            }
+        }.sortedBy { it.name.lowercase() }
+
+    private suspend fun refreshRoomsSnapshot() {
+        val active = client ?: return
+        try {
+            val list = readRooms(active)
+            if (client === active) {
+                mutableRoomsState.value = list
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            // Transient snapshot failures during shutdown/sync reset are ignored; next sync event retries.
+        }
     }
 
     private suspend fun buildClient(homeserver: String): Client {
+        // Defensive guard in case a caller reaches buildClient outside Application.onCreate().
+        MatrixPlatformInit.ensureInitialized(appContext)
         val configured = ClientBuilder().use { it.homeserverUrl(homeserver) }
         val withPaths = configured.use { it.sessionPaths(dataDirectory.absolutePath, cacheDirectory.absolutePath) }
         val withBackups = withPaths.use { it.autoEnableBackups(true) }
@@ -621,8 +836,60 @@ class MatrixClientRepository(context: Context) {
         val withSharePosition = active.syncService().use { it.withSharePos(true) }
         val offlineCapable = withSharePosition.use { it.withOfflineMode() }
         val service = offlineCapable.use { it.finish() }
-        service.start()
         syncService = service
+        syncStateHandle = service.state(object : SyncServiceStateObserver {
+            override fun onUpdate(state: SyncServiceState) {
+                when (state) {
+                    SyncServiceState.RUNNING -> {
+                        mutableSyncError.value = null
+                        roomsRefreshRequests.tryEmit(Unit)
+                    }
+                    SyncServiceState.ERROR -> {
+                        mutableSyncError.value = "Sync interrupted. Check your connection and try refreshing."
+                    }
+                    SyncServiceState.OFFLINE -> {
+                        mutableSyncError.value = "Offline — waiting to reconnect."
+                    }
+                    SyncServiceState.IDLE,
+                    SyncServiceState.TERMINATED,
+                    -> Unit
+                }
+            }
+        })
+        service.start()
+
+        try {
+            val rls = service.roomListService()
+            roomListService = rls
+            val allRooms = rls.allRooms()
+            roomList = allRooms
+            val loadingResult = allRooms.loadingState(object : RoomListLoadingStateListener {
+                override fun onUpdate(state: RoomListLoadingState) {
+                    if (state is RoomListLoadingState.Loaded) {
+                        roomsRefreshRequests.tryEmit(Unit)
+                    }
+                }
+            })
+            roomListLoadingHandle = loadingResult.stateStream
+            val entriesResult = allRooms.entriesWithDynamicAdapters(
+                pageSize = 200u,
+                listener = object : RoomListEntriesListener {
+                    override fun onUpdate(roomEntriesUpdate: List<RoomListEntriesUpdate>) {
+                        roomEntriesUpdate.forEach { runCatching { it.destroy() } }
+                        roomsRefreshRequests.tryEmit(Unit)
+                    }
+                },
+            )
+            roomListEntriesResult = entriesResult
+            roomListEntriesHandle = entriesResult.entriesStream()
+            val controller = entriesResult.controller()
+            roomListController = controller
+            controller.setFilter(RoomListEntriesDynamicFilterKind.All(emptyList()))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            // Room list observers are best-effort; SyncServiceStateObserver still triggers refreshes.
+        }
     }
 
     private suspend fun loadAccountSummary(active: Client, session: Session): MatrixAccount {
@@ -810,7 +1077,10 @@ class MatrixClientRepository(context: Context) {
     }
 }
 
-private class EncryptedMatrixSessionStore(context: Context) {
+private class EncryptedMatrixSessionStore(
+    context: Context,
+    private val onCorruptedSessionCleared: () -> Unit = {},
+) {
     private val preferences = context.getSharedPreferences("matrix_session_v1", Context.MODE_PRIVATE)
     private val keyAlias = "duo.matrix.session.aes.v1"
 
@@ -854,11 +1124,28 @@ private class EncryptedMatrixSessionStore(context: Context) {
                 oauthData = json.optString("oauthData").takeIf(String::isNotEmpty),
                 slidingSyncVersion = SlidingSyncVersion.valueOf(json.getString("slidingSyncVersion")),
             )
-        } catch (_: Throwable) {
-            // Safely drop corrupted or invalidated Keystore ciphertext so the user can sign in cleanly.
-            clear()
+        } catch (error: Exception) {
+            if (isPermanentSessionCorruption(error)) {
+                // Safely drop corrupted ciphertext and paired SQLite state so the user can sign in cleanly.
+                clear()
+                onCorruptedSessionCleared()
+            }
+            // Transient Keystore/provider errors leave stored credentials and DB intact for retry.
             null
         }
+    }
+
+    private fun isPermanentSessionCorruption(error: Throwable): Boolean = when (error) {
+        is IllegalArgumentException,
+        is JSONException,
+        is AEADBadTagException,
+        is BadPaddingException,
+        is IllegalBlockSizeException,
+        is UnrecoverableKeyException,
+        is InvalidKeyException,
+        is InvalidAlgorithmParameterException,
+        -> true
+        else -> false
     }
 
     fun clear() {

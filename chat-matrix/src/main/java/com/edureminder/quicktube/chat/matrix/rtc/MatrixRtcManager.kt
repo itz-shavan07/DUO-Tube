@@ -295,6 +295,12 @@ class MatrixRtcManager(
         endCall(sendLeaveEvent = true, finalState = MatrixCallState.Idle)
     }
 
+    /** Suspends until LiveKit, audio routing, and the MatrixRTC leave event finish tearing down. */
+    suspend fun awaitEndOrDismissCall() {
+        releaseLiveKitAndAudio(sendLeaveEvent = true)
+        mutableCallState.value = MatrixCallState.Idle
+    }
+
     private fun observeRoomEvents(
         lkRoom: LiveKitRoom,
         roomId: String,

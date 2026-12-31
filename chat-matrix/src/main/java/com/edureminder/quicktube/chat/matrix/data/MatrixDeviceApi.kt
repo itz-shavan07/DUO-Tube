@@ -24,6 +24,7 @@ class MatrixDeviceApi(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(false)
+        .followSslRedirects(false)
         .build(),
 ) {
     suspend fun listDevices(

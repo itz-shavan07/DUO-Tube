@@ -118,13 +118,28 @@ object MatrixValidation {
         }
     }
 
+    private val JSON_SECRET_REGEX = Regex(
+        """(?i)("?(?:access_token|refresh_token|openid_token|password|recovery[_ -]?key)"?\s*:\s*")([^"]*)(")""",
+    )
+    private val KEY_VALUE_SECRET_REGEX = Regex(
+        """(?i)\b(access_token|refresh_token|openid_token|password|recovery[_ -]?key)\b\s*[:=]\s*("[^"]*"|'[^']*'|\S+)""",
+    )
+    private val BEARER_TOKEN_REGEX = Regex("""(?i)\bbearer(?:\s*[:=]\s*|\s+)([A-Za-z0-9._~+/=-]+)""")
+    private val JWT_REGEX = Regex("""\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*""")
+    private val MATRIX_TOKEN_REGEX = Regex("""\bsyt_[A-Za-z0-9._-]+""")
+    private val HTTP_403_REGEX = Regex("""\b403\b""")
+    private val HTTP_429_REGEX = Regex("""\b429\b""")
+
     /** Redacts sensitive values so errors or logs never expose tokens, passwords, or keys. */
     fun sanitizeErrorMessage(message: String?, fallback: String): String {
         val cleaned = message?.trim().orEmpty()
         if (cleaned.isEmpty()) return fallback
         return cleaned
-            .replace(Regex("""(?i)(bearer|access_token|refresh_token|password|recovery[_ -]?key)\s*[:=]\s*\S+"""), "$1=[redacted]")
-            .replace(Regex("""syt_[A-Za-z0-9._-]+"""), "[redacted-token]")
+            .replace(JSON_SECRET_REGEX) { match -> "${match.groupValues[1]}[redacted]${match.groupValues[3]}" }
+            .replace(KEY_VALUE_SECRET_REGEX) { match -> "${match.groupValues[1]}=[redacted]" }
+            .replace(BEARER_TOKEN_REGEX, "Bearer [redacted]")
+            .replace(JWT_REGEX, "[redacted-jwt]")
+            .replace(MATRIX_TOKEN_REGEX, "[redacted-token]")
             .take(240)
     }
 
@@ -151,35 +166,46 @@ object MatrixValidation {
         return runCatching { validateHomeserver("https://$server") }.getOrNull()
     }
 
+    /** Returns true only when [url]'s parsed HTTPS host is `matrix.org` or `matrix-client.matrix.org`. */
+    fun isMatrixOrgServer(url: String): Boolean {
+        val host = runCatching { URI(validateHomeserver(url)).host?.lowercase(Locale.ROOT) }.getOrNull()
+            ?: return false
+        return host == "matrix.org" || host == "matrix-client.matrix.org"
+    }
+
     /** Returns the official account registration page for creating a new Matrix account. */
-    fun registrationUrlForHomeserver(homeserver: String): String {
-        val host = runCatching { URI(validateHomeserver(homeserver)).host?.lowercase(Locale.ROOT) }.getOrNull().orEmpty()
-        return if (host == "matrix.org" || host == "matrix-client.matrix.org") {
+    fun registrationUrlForHomeserver(homeserver: String): String =
+        if (isMatrixOrgServer(homeserver)) {
             "https://account.matrix.org/register"
         } else {
             "https://app.element.io/#/register"
         }
-    }
 
-    /** Converts technical Matrix login failures into clear, actionable guidance without leaking secrets. */
+    /** Converts technical Matrix login failures into clear, actionable guidance without leaking raw panics or secrets. */
     fun friendlyLoginError(raw: String?, homeserver: String = "https://matrix.org"): String {
-        val safe = sanitizeErrorMessage(raw, "Could not sign in. Please check your details and try again.")
+        val safe = sanitizeErrorMessage(raw, "")
         val lower = safe.lowercase(Locale.ROOT)
-        val isMatrixOrg = homeserver.contains("matrix.org", ignoreCase = true)
+        val isMatrixOrg = isMatrixOrgServer(homeserver)
         return when {
-            "m_forbidden" in lower || "invalid username" in lower || "invalid password" in lower || "403" in lower ->
+            "rustls" in lower || "platform verifier" in lower ->
+                "Secure connection setup failed in this build. Please restart or update the app and try again."
+            "certificate" in lower || "ssl" in lower || "tls" in lower || "crl" in lower ->
+                "Secure connection (TLS) verification failed. Check your device date/time and the homeserver certificate."
+            "m_forbidden" in lower || "invalid username" in lower || "invalid password" in lower || HTTP_403_REGEX.containsMatchIn(lower) ->
                 if (isMatrixOrg) {
                     "Incorrect username/password. Note: If you created your matrix.org account with Google, Apple, or GitHub, set a password first on account.matrix.org."
                 } else {
                     "Incorrect username or password. Double-check your Matrix ID and password."
                 }
             "deactivated" in lower -> "This Matrix account has been deactivated."
-            "limit_exceeded" in lower || "429" in lower || "too many" in lower -> "Too many attempts. Please wait a minute and try again."
+            "limit_exceeded" in lower || HTTP_429_REGEX.containsMatchIn(lower) || "too many" in lower ->
+                "Too many attempts. Please wait a minute and try again."
             "unknown host" in lower || "unable to resolve" in lower || "timeout" in lower || "failed to connect" in lower ->
                 "Network error. Check your internet connection and homeserver URL."
             "oauth" in lower || "sso" in lower ->
                 "This server requires browser (SSO/OAuth) sign-in. Open your account page or set a password if supported."
-            else -> safe
+            else ->
+                "Could not sign in. Please check your homeserver URL, credentials, and internet connection, then try again."
         }
     }
 }

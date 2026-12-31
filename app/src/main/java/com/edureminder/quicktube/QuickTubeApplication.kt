@@ -21,6 +21,7 @@ import com.edureminder.quicktube.core.media.mediaModule
 import com.edureminder.quicktube.core.ytdlp.YtDlpExtractor
 import com.edureminder.quicktube.core.ytdlp.ytDlpModule
 import com.edureminder.quicktube.di.featureModules
+import com.edureminder.quicktube.chat.matrix.MatrixPlatformInit
 import com.edureminder.quicktube.chat.matrix.di.matrixModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +30,6 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
-import org.matrix.rustcomponents.sdk.LogLevel
-import org.matrix.rustcomponents.sdk.TracingConfiguration
-import org.matrix.rustcomponents.sdk.initPlatform
 
 class QuickTubeApplication : Application(), SingletonImageLoader.Factory {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -39,19 +37,8 @@ class QuickTubeApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
 
-        // Initialize Matrix Rust SDK and its Android TLS/platform verifier before any
-        // Matrix client can be built or any network request can be started.
-        initPlatform(
-            config = TracingConfiguration(
-                logLevel = LogLevel.WARN,
-                traceLogPacks = emptyList(),
-                extraTargets = emptyList(),
-                writeToStdoutOrSystem = true,
-                writeToFiles = null,
-                sentryConfig = null,
-            ),
-            useLightweightTokioRuntime = false,
-        )
+        // Initialize Matrix Android JNI + rustls-platform-verifier synchronously before any client can start.
+        MatrixPlatformInit.ensureInitialized(this)
 
         startKoin {
             androidContext(this@QuickTubeApplication)
