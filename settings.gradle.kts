@@ -20,6 +20,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Rustls Android verifier component required by Matrix Rust SDK's TLS backend.
+        maven("https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/") {
+            content { includeGroup("org.rustls") }
+        }
         maven("https://jitpack.io") {
             content { includeGroupByRegex("com\\.github\\..*") }
         }

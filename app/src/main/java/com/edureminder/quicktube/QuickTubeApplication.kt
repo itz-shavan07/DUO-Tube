@@ -21,6 +21,7 @@ import com.edureminder.quicktube.core.media.mediaModule
 import com.edureminder.quicktube.core.ytdlp.YtDlpExtractor
 import com.edureminder.quicktube.core.ytdlp.ytDlpModule
 import com.edureminder.quicktube.di.featureModules
+import com.edureminder.quicktube.chat.matrix.MatrixPlatformInit
 import com.edureminder.quicktube.chat.matrix.di.matrixModule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,10 @@ class QuickTubeApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Initialize Matrix Android JNI + rustls-platform-verifier synchronously before any client can start.
+        MatrixPlatformInit.ensureInitialized(this)
+
         startKoin {
             androidContext(this@QuickTubeApplication)
             modules(analyticsModule, dataModule, downloadModule, mediaModule, downloadSheetModule, ytDlpModule, matrixModule)

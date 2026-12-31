@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.edureminder.quicktube.chat.matrix.data.MatrixAccount
 import com.edureminder.quicktube.chat.matrix.data.MatrixCallState
 import com.edureminder.quicktube.chat.matrix.data.MatrixClientRepository
@@ -77,7 +78,6 @@ import com.edureminder.quicktube.chat.matrix.data.MatrixMediaDownloadState
 import com.edureminder.quicktube.chat.matrix.data.MatrixMessage
 import com.edureminder.quicktube.chat.matrix.data.MatrixModelHelpers
 import com.edureminder.quicktube.chat.matrix.data.MatrixReaction
-import com.edureminder.quicktube.chat.matrix.data.MatrixRoomSummary
 import com.edureminder.quicktube.chat.matrix.data.MatrixSendStatus
 import com.edureminder.quicktube.chat.matrix.data.MatrixUploadProgress
 import com.edureminder.quicktube.chat.matrix.data.MatrixValidation
@@ -135,11 +135,14 @@ fun MatrixChatScreen(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var account by remember { mutableStateOf<MatrixAccount?>(null) }
-    var rooms by remember { mutableStateOf<List<MatrixRoomSummary>>(emptyList()) }
+    val rooms by repository.roomsState.collectAsStateWithLifecycle()
+    val syncError by repository.syncError.collectAsStateWithLifecycle()
     var roomSearch by remember { mutableStateOf("") }
     var joinRoomInput by remember { mutableStateOf("") }
+    var joinError by remember { mutableStateOf<String?>(null) }
     var showJoinDialog by remember { mutableStateOf(false) }
     var showAccountDevices by remember { mutableStateOf(false) }
+    var openedInitialRoomId by remember(initialRoomId) { mutableStateOf<String?>(null) }
 
     var conversation by remember { mutableStateOf<MatrixConversation?>(null) }
     var threadConversation by remember { mutableStateOf<MatrixConversation?>(null) }
@@ -230,15 +233,32 @@ fun MatrixChatScreen(
         try {
             account = repository.restoreSession()
             if (account != null) {
-                rooms = repository.rooms()
+                runCatching { repository.rooms() }
                 if (!initialRoomId.isNullOrBlank()) {
-                    conversation = runCatching { repository.openRoom(initialRoomId) }.getOrNull()
+                    val opened = runCatching { repository.openRoom(initialRoomId) }.getOrNull()
+                    if (opened != null) {
+                        conversation = opened
+                        openedInitialRoomId = initialRoomId
+                    }
                 }
             }
         } catch (failure: Exception) {
             error = MatrixValidation.sanitizeErrorMessage(failure.message, "Could not restore the Matrix session.")
         } finally {
             busy = false
+        }
+    }
+
+    LaunchedEffect(initialRoomId, account, rooms) {
+        val target = initialRoomId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (account == null || conversation != null || openedInitialRoomId == target) return@LaunchedEffect
+        if (rooms.any { it.id == target }) {
+            try {
+                conversation = repository.openRoom(target)
+                openedInitialRoomId = target
+            } catch (failure: Exception) {
+                error = MatrixValidation.sanitizeErrorMessage(failure.message, "Could not open the room.")
+            }
         }
     }
 
@@ -275,7 +295,11 @@ fun MatrixChatScreen(
     }
 
     fun handleBack() {
+        val callBlocksBack = callState is MatrixCallState.Connecting ||
+            callState is MatrixCallState.ActiveCall ||
+            callState is MatrixCallState.Error
         when {
+            callBlocksBack -> Unit
             threadConversation != null -> {
                 threadConversation = null
                 replyTarget = null
@@ -343,11 +367,12 @@ fun MatrixChatScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     var showPassword by remember { mutableStateOf(false) }
+                                    val isMatrixOrg = MatrixValidation.isMatrixOrgServer(homeserver)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = { homeserver = "https://matrix.org" }) {
-                                            Text("matrix.org", fontWeight = if (homeserver.contains("matrix.org", true)) FontWeight.Bold else FontWeight.Normal)
+                                            Text("matrix.org", fontWeight = if (isMatrixOrg) FontWeight.Bold else FontWeight.Normal)
                                         }
-                                        TextButton(onClick = { if (homeserver.contains("matrix.org", true)) homeserver = "https://" }) {
+                                        TextButton(onClick = { if (isMatrixOrg) homeserver = "https://" }) {
                                             Text("Custom server")
                                         }
                                     }
@@ -384,19 +409,30 @@ fun MatrixChatScreen(
                                         },
                                     )
                                     Button(
-                                        enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
+                                        enabled = !busy && homeserver.isNotBlank() && username.isNotBlank() && password.isNotEmpty(),
                                         onClick = {
-                                            val pw = password
-                                            password = ""
-                                            scope.launch {
-                                                busy = true; error = null
-                                                try {
-                                                    account = repository.login(homeserver, username, pw)
-                                                    rooms = repository.rooms()
-                                                } catch (failure: Exception) {
-                                                    error = MatrixValidation.friendlyLoginError(failure.message, homeserver)
-                                                } finally {
-                                                    busy = false
+                                            val validatedServer = try {
+                                                MatrixValidation.validateHomeserver(homeserver)
+                                            } catch (invalid: IllegalArgumentException) {
+                                                error = invalid.message ?: "Use a valid HTTPS homeserver address, such as https://matrix.org."
+                                                null
+                                            }
+                                            if (validatedServer != null) {
+                                                val pw = password
+                                                scope.launch {
+                                                    busy = true; error = null
+                                                    try {
+                                                        account = repository.login(validatedServer, username, pw)
+                                                        password = ""
+                                                        runCatching { repository.rooms() }
+                                                    } catch (failure: Exception) {
+                                                        error = MatrixValidation.sanitizeErrorMessage(
+                                                            failure.message,
+                                                            "Could not sign in. Please check your homeserver URL, credentials, and internet connection.",
+                                                        )
+                                                    } finally {
+                                                        busy = false
+                                                    }
                                                 }
                                             }
                                         },
@@ -417,20 +453,26 @@ fun MatrixChatScreen(
                                         shape = RoundedCornerShape(25.dp),
                                     ) { Text("Create new account") }
                                     Text(
-                                        "New here? Tap \"Create new account\" to sign up on ${if (homeserver.contains("matrix.org", true)) "account.matrix.org" else "Element"}, then come back and Sign in. If your matrix.org account uses Google/Apple/GitHub, set a password in account settings first.",
+                                        if (isMatrixOrg) {
+                                            "New here? Tap \"Create new account\" to sign up on account.matrix.org, then come back and Sign in. If your matrix.org account uses Google/Apple/GitHub, set a password in account settings first."
+                                        } else {
+                                            "New here? Tap \"Create new account\" to register on Element, or create an account directly on your homeserver, then come back and Sign in."
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    TextButton(
-                                        onClick = {
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://account.matrix.org/account/")))
-                                            }.onFailure {
-                                                error = "Open https://account.matrix.org/account/ in your browser."
-                                            }
-                                        },
-                                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                                    ) { Text("Manage account / Set password") }
+                                    if (isMatrixOrg) {
+                                        TextButton(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://account.matrix.org/account/")))
+                                                }.onFailure {
+                                                    error = "Open https://account.matrix.org/account/ in your browser."
+                                                }
+                                            },
+                                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                                        ) { Text("Manage account / Set password") }
+                                    }
                                 }
                             }
                         }
@@ -446,7 +488,15 @@ fun MatrixChatScreen(
                         conversation = null
                         threadConversation = null
                         account = null
-                        rooms = emptyList()
+                        password = ""
+                        roomSearch = ""
+                        joinRoomInput = ""
+                        joinError = null
+                        draft = ""
+                        replyTarget = null
+                        actionTarget = null
+                        inspectReaction = null
+                        error = null
                         downloadStates.clear()
                         showAccountDevices = false
                     },
@@ -460,13 +510,16 @@ fun MatrixChatScreen(
                     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                         QtTopBar(
                             title = "Private Chat",
-                            onBack = onBack,
+                            onBack = ::handleBack,
                             subtitle = account?.userId,
                             actions = {
                                 QtIconButton(
                                     QtIcons.Add,
                                     "Join room",
-                                    onClick = { showJoinDialog = true },
+                                    onClick = {
+                                        joinError = null
+                                        showJoinDialog = true
+                                    },
                                     size = 42.dp,
                                     iconSize = 21.dp,
                                     style = QtIconStyle.TINTED,
@@ -477,7 +530,7 @@ fun MatrixChatScreen(
                                     onClick = {
                                         scope.launch {
                                             busy = true; error = null
-                                            try { rooms = repository.rooms() }
+                                            try { repository.rooms() }
                                             catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not load rooms.") }
                                             finally { busy = false }
                                         }
@@ -503,6 +556,35 @@ fun MatrixChatScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (error != null) item { ErrorBanner(error.orEmpty()) { error = null } }
+                            if (syncError != null) {
+                                item {
+                                    GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.SUBTLE, tint = MaterialTheme.colorScheme.error) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                syncError.orEmpty(),
+                                                color = MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(
+                                                enabled = !busy,
+                                                onClick = {
+                                                    scope.launch {
+                                                        busy = true; error = null
+                                                        try { repository.rooms() }
+                                                        catch (f: Exception) { error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not load rooms.") }
+                                                        finally { busy = false }
+                                                    }
+                                                },
+                                            ) { Text("Retry") }
+                                        }
+                                    }
+                                }
+                            }
                             if (verificationStatus.senderId != null) {
                                 item {
                                     GlassCard(Modifier.fillMaxWidth(), intensity = QtGlassIntensity.ELEVATED, tint = MaterialTheme.colorScheme.primary) {
@@ -575,7 +657,10 @@ fun MatrixChatScreen(
                                             )
                                             if (!busy && rooms.isEmpty()) {
                                                 Button(
-                                                    onClick = { showJoinDialog = true },
+                                                    onClick = {
+                                                        joinError = null
+                                                        showJoinDialog = true
+                                                    },
                                                     shape = RoundedCornerShape(24.dp),
                                                 ) { Text("Join a room") }
                                             }
@@ -636,7 +721,12 @@ fun MatrixChatScreen(
 
                     if (showJoinDialog) {
                         AlertDialog(
-                            onDismissRequest = { if (!busy) showJoinDialog = false },
+                            onDismissRequest = {
+                                if (!busy) {
+                                    joinError = null
+                                    showJoinDialog = false
+                                }
+                            },
                             title = { Text("Join room") },
                             text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -647,13 +737,24 @@ fun MatrixChatScreen(
                                     )
                                     OutlinedTextField(
                                         value = joinRoomInput,
-                                        onValueChange = { joinRoomInput = it },
+                                        onValueChange = {
+                                            joinRoomInput = it
+                                            joinError = null
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                         label = { Text("Room ID or alias") },
                                         placeholder = { Text("#room:matrix.org") },
                                         singleLine = true,
+                                        isError = joinError != null,
                                         shape = RoundedCornerShape(14.dp),
                                     )
+                                    if (joinError != null) {
+                                        Text(
+                                            joinError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
                                 }
                             },
                             confirmButton = {
@@ -662,21 +763,26 @@ fun MatrixChatScreen(
                                     onClick = {
                                         val target = joinRoomInput.trim()
                                         scope.launch {
-                                            busy = true; error = null
+                                            busy = true; joinError = null
                                             try {
-                                                val joined = repository.joinRoom(target)
-                                                rooms = (rooms.filterNot { it.id == joined.id } + joined).sortedBy { it.name.lowercase() }
+                                                repository.joinRoom(target)
                                                 joinRoomInput = ""
                                                 showJoinDialog = false
                                             } catch (f: Exception) {
-                                                error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not join room.")
+                                                joinError = MatrixValidation.sanitizeErrorMessage(f.message, "Could not join room.")
                                             } finally { busy = false }
                                         }
                                     },
                                 ) { Text(if (busy) "Joining…" else "Join") }
                             },
                             dismissButton = {
-                                TextButton(enabled = !busy, onClick = { showJoinDialog = false }) { Text("Cancel") }
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        joinError = null
+                                        showJoinDialog = false
+                                    },
+                                ) { Text("Cancel") }
                             },
                         )
                     }
@@ -686,10 +792,37 @@ fun MatrixChatScreen(
                     val current = activeConversation
                     val inThread = threadConversation != null
                     val listState = rememberLazyListState()
-                    LaunchedEffect(messages.size) {
-                        if (messages.isNotEmpty()) {
-                            runCatching { listState.animateScrollToItem(messages.lastIndex) }
+                    var loadingEarlier by remember(current.roomId, inThread, current.threadRootEventId) { mutableStateOf(false) }
+                    var prevRoomKey by remember(current.roomId, inThread, current.threadRootEventId) { mutableStateOf<String?>(null) }
+                    var prevFirstMessageId by remember(current.roomId, inThread, current.threadRootEventId) { mutableStateOf<String?>(null) }
+                    var prevLastMessageId by remember(current.roomId, inThread, current.threadRootEventId) { mutableStateOf<String?>(null) }
+                    val roomKey = "${current.roomId}|${current.threadRootEventId.orEmpty()}"
+                    val keyedMessages = remember(messages) {
+                        val seen = HashMap<String, Int>(messages.size)
+                        messages.map { msg ->
+                            val count = seen.getOrDefault(msg.id, 0)
+                            seen[msg.id] = count + 1
+                            val key = if (count == 0) msg.id else "${msg.id}#$count"
+                            key to msg
                         }
+                    }
+                    LaunchedEffect(roomKey, messages.firstOrNull()?.id, messages.lastOrNull()?.id) {
+                        if (messages.isEmpty()) return@LaunchedEffect
+                        val newFirst = messages.first().id
+                        val newLast = messages.last().id
+                        val isRoomOpen = prevRoomKey != roomKey
+                        val hasNewTail = newLast != prevLastMessageId
+                        val onlyPrepended = !isRoomOpen &&
+                            prevLastMessageId != null &&
+                            newLast == prevLastMessageId &&
+                            newFirst != prevFirstMessageId
+                        if ((isRoomOpen || hasNewTail) && !onlyPrepended) {
+                            // item("load-more") occupies index 0, so the last message sits at index messages.size.
+                            runCatching { listState.animateScrollToItem(messages.size) }
+                        }
+                        prevRoomKey = roomKey
+                        prevFirstMessageId = newFirst
+                        prevLastMessageId = newLast
                     }
                     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
                         QtTopBar(
@@ -757,12 +890,25 @@ fun MatrixChatScreen(
                         ) {
                             item(key = "load-more") {
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    TextButton(onClick = {
-                                        scope.launch { runCatching { current.loadMoreHistory() } }
-                                    }) { Text("Load earlier messages") }
+                                    TextButton(
+                                        enabled = !loadingEarlier,
+                                        onClick = {
+                                            scope.launch {
+                                                loadingEarlier = true
+                                                error = null
+                                                try {
+                                                    current.loadMoreHistory()
+                                                } catch (f: Exception) {
+                                                    error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not load earlier messages.")
+                                                } finally {
+                                                    loadingEarlier = false
+                                                }
+                                            }
+                                        },
+                                    ) { Text(if (loadingEarlier) "Loading…" else "Load earlier messages") }
                                 }
                             }
-                            items(messages, key = { it.id }) { msg ->
+                            items(keyedMessages, key = { it.first }) { (_, msg) ->
                                 MessageBubble(
                                     message = msg,
                                     inThread = inThread,

@@ -44,7 +44,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object BackupRoute
 @Serializable data object YouTubeAccountRoute
 @Serializable data object SpotifyAccountRoute
-@Serializable data object MatrixChatRoute
+@Serializable data class MatrixChatRoute(val roomId: String? = null)
 @Serializable data object LanguageRoute
 @Serializable data object AboutRoute
 @Serializable data object UpdateRoute

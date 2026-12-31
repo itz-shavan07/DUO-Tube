@@ -7,6 +7,10 @@
 -dontwarn java.awt.**
 -dontwarn com.sun.jna.**
 
+# Rustls platform verifier and Matrix Android JNI bootstrap are invoked from native code.
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+-keep class org.matrix.rustsdk.Android { *; }
+
 # LiveKit Android / WebRTC consumer rules
 -keep class io.livekit.android.** { *; }
 -keep class livekit.org.webrtc.** { *; }

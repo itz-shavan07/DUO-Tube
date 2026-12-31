@@ -1,5 +1,6 @@
 package com.edureminder.quicktube.chat.matrix.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -27,11 +30,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +82,15 @@ internal fun MatrixCallOverlay(
 ) {
     val activeStartMs = (callState as? MatrixCallState.ActiveCall)?.startedAtMs ?: 0L
     var elapsedSeconds by remember(activeStartMs) { mutableLongStateOf(0L) }
+    var confirmEndCall by remember { mutableStateOf(false) }
+
+    BackHandler {
+        when (callState) {
+            is MatrixCallState.ActiveCall -> confirmEndCall = true
+            is MatrixCallState.Connecting, is MatrixCallState.Error -> onEndCall()
+            else -> Unit
+        }
+    }
 
     LaunchedEffect(activeStartMs) {
         if (activeStartMs <= 0L) return@LaunchedEffect
@@ -92,6 +107,11 @@ internal fun MatrixCallOverlay(
                 Brush.verticalGradient(
                     listOf(Color(0xFF06090F), Color(0xFF0E1624), Color(0xFF05070C)),
                 ),
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
             ),
     ) {
         when (callState) {
@@ -324,6 +344,25 @@ internal fun MatrixCallOverlay(
             else -> Unit
         }
     }
+
+    if (confirmEndCall && callState is MatrixCallState.ActiveCall) {
+        AlertDialog(
+            onDismissRequest = { confirmEndCall = false },
+            title = { Text("End this call?") },
+            text = { Text("You are currently in a call. Leaving will disconnect your microphone and camera.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmEndCall = false
+                        onEndCall()
+                    },
+                ) { Text("End call", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEndCall = false }) { Text("Stay") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -333,32 +372,34 @@ private fun LiveKitVideoSurface(
     mirror: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val rendererRef = remember { arrayOfNulls<TextureViewRenderer>(1) }
+    key(liveKitRoom, track) {
+        val rendererRef = remember { arrayOfNulls<TextureViewRenderer>(1) }
 
-    DisposableEffect(liveKitRoom, track) {
-        onDispose {
-            rendererRef[0]?.let { view ->
-                runCatching { track.removeRenderer(view) }
-                runCatching { view.release() }
+        DisposableEffect(Unit) {
+            onDispose {
+                rendererRef[0]?.let { view ->
+                    runCatching { track.removeRenderer(view) }
+                    runCatching { view.release() }
+                }
+                rendererRef[0] = null
             }
-            rendererRef[0] = null
         }
-    }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            TextureViewRenderer(context).also { view ->
-                rendererRef[0] = view
-                runCatching { liveKitRoom.initVideoRenderer(view) }
+        AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                TextureViewRenderer(context).also { view ->
+                    rendererRef[0] = view
+                    runCatching { liveKitRoom.initVideoRenderer(view) }
+                    view.setMirror(mirror)
+                    runCatching { track.addRenderer(view) }
+                }
+            },
+            update = { view ->
                 view.setMirror(mirror)
-                runCatching { track.addRenderer(view) }
-            }
-        },
-        update = { view ->
-            view.setMirror(mirror)
-        },
-    )
+            },
+        )
+    }
 }
 
 @Composable

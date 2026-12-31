@@ -9,6 +9,8 @@ android {
 dependencies {
     implementation(projects.core.designsystem)
     implementation(libs.matrix.sdk.android)
+    // Required at runtime by Matrix Rust SDK's rustls-platform-verifier JNI backend.
+    implementation(libs.rustls.platform.verifier)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)

@@ -28,8 +28,11 @@ class MatrixFirebaseMessagingService : FirebaseMessagingService() {
 
         val eventId = data["event_id"]?.trim()
         val roomTitle = data["room_name"]?.trim().orEmpty().ifBlank { "Private Chat" }
-        val isEncrypted = data["type"] == "m.room.encrypted" || data["content_encrypted"] == "true"
-        val preview = if (isEncrypted) "" else data["body"]?.trim().orEmpty().ifBlank { "New message" }
+        val rawType = data["type"]?.trim().orEmpty()
+        val rawBody = data["body"]?.trim().orEmpty()
+        val isEventIdOnly = rawType.isEmpty() && rawBody.isEmpty()
+        val isEncrypted = rawType == "m.room.encrypted" || data["content_encrypted"] == "true" || isEventIdOnly
+        val preview = if (isEncrypted) "" else rawBody.ifBlank { "New encrypted message" }
 
         MatrixPushManager(applicationContext).showMessageNotification(
             roomId = roomId,
