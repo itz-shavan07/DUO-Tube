@@ -1,11 +1,14 @@
 package com.edureminder.quicktube.chat.matrix.ui
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,8 +23,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -46,17 +51,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -214,10 +226,10 @@ internal fun MatrixMediaBubbleContent(
                         .clickable {
                             if (readyPath != null) {
                                 scope.launch {
-                                    val saved = saveToPublicDownloads(context, File(readyPath), media.filename, media.mimeType)
+                                    val result = saveToPublicDownloads(context, File(readyPath), media.filename, media.mimeType)
                                     Toast.makeText(
                                         context,
-                                        if (saved) "Saved to Downloads/${media.filename}" else "Could not save file.",
+                                        if (result.ok) "Saved to Downloads/${media.filename}" else (result.errorMessage ?: "Could not save file."),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -276,8 +288,12 @@ internal fun MatrixMediaBubbleContent(
             title = media.filename,
             onSave = {
                 scope.launch {
-                    val ok = saveToPublicDownloads(context, File(path), media.filename, media.mimeType)
-                    Toast.makeText(context, if (ok) "Saved to Downloads" else "Could not save image.", Toast.LENGTH_SHORT).show()
+                    val result = saveToPublicDownloads(context, File(path), media.filename, media.mimeType)
+                    Toast.makeText(
+                        context,
+                        if (result.ok) "Saved to Downloads" else (result.errorMessage ?: "Could not save image."),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             },
             onDismiss = { fullscreenImagePath = null },
@@ -420,6 +436,15 @@ private fun InlineAudioPlayerCard(
 }
 
 @Composable
+private fun SecureDialogWindow() {
+    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+    DisposableEffect(dialogWindow) {
+        dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {}
+    }
+}
+
+@Composable
 private fun FullscreenImageDialog(
     path: String,
     title: String,
@@ -427,25 +452,53 @@ private fun FullscreenImageDialog(
     onDismiss: () -> Unit,
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = SecureFlagPolicy.SecureOn,
+        ),
+    ) {
+        SecureDialogWindow()
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AsyncImage(
                 model = File(path),
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
+                    .onSizeChanged { boxSize = it }
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, _, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(1f, 4f)
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 4f)
+                            val newOffset = if (newScale > 1f) {
+                                val maxX = (boxSize.width * (newScale - 1f)) / 2f
+                                val maxY = (boxSize.height * (newScale - 1f)) / 2f
+                                Offset(
+                                    x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    y = (offset.y + pan.y).coerceIn(-maxY, maxY),
+                                )
+                            } else {
+                                Offset.Zero
+                            }
+                            scale = newScale
+                            offset = newOffset
                         }
                     }
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
                     },
             )
             Row(
-                Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(16.dp),
+                Modifier.fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -474,14 +527,25 @@ private fun FullscreenVideoDialog(
     DisposableEffect(player) {
         onDispose { player.release() }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = SecureFlagPolicy.SecureOn,
+        ),
+    ) {
+        SecureDialogWindow()
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
                 factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().navigationBarsPadding(),
             )
             Row(
-                Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(16.dp),
+                Modifier.fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onDismiss) { Icon(QtIcons.Close, "Close video", tint = Color.White) }
@@ -492,32 +556,58 @@ private fun FullscreenVideoDialog(
     }
 }
 
+private data class SaveDownloadResult(val ok: Boolean, val errorMessage: String? = null)
+
 private suspend fun saveToPublicDownloads(
     context: Context,
     source: File,
     filename: String,
     mimeType: String,
-): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-        if (!source.isFile) return@runCatching false
-        val safeName = MatrixValidation.sanitizeFilename(filename, "matrix_file")
-        val normalizedMime = MatrixValidation.normalizeMimeType(mimeType)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                put(MediaStore.Downloads.MIME_TYPE, normalizedMime)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/DUO/Matrix")
+): SaveDownloadResult = withContext(Dispatchers.IO) {
+    if (!source.isFile) return@withContext SaveDownloadResult(false, "Downloaded file is unavailable.")
+    val safeName = MatrixValidation.sanitizeFilename(filename, "matrix_file")
+    val normalizedMime = MatrixValidation.normalizeMimeType(mimeType)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+            put(MediaStore.Downloads.MIME_TYPE, normalizedMime)
+            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/DUO/Matrix")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = runCatching {
+            context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        }.getOrNull() ?: return@withContext SaveDownloadResult(false, "Could not create Downloads entry.")
+        try {
+            val out = context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Could not open Downloads output stream.")
+            out.use { dst ->
+                source.inputStream().use { input -> input.copyTo(dst) }
             }
-            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                source.inputStream().use { input -> input.copyTo(out) }
-            } ?: return@runCatching false
-            true
-        } else {
+            val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            context.contentResolver.update(uri, done, null, null)
+            SaveDownloadResult(true)
+        } catch (_: Throwable) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+            SaveDownloadResult(false, "Could not save file to Downloads.")
+        }
+    } else {
+        val hasWrite = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasWrite) {
+            return@withContext SaveDownloadResult(
+                false,
+                "Storage permission is required to save files to Downloads on Android 9 and earlier.",
+            )
+        }
+        runCatching {
             @Suppress("DEPRECATION")
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DUO/Matrix").apply { mkdirs() }
             source.copyTo(File(dir, safeName), overwrite = true)
-            true
+            SaveDownloadResult(true)
+        }.getOrElse {
+            SaveDownloadResult(false, "Could not save file to Downloads.")
         }
-    }.getOrDefault(false)
+    }
 }

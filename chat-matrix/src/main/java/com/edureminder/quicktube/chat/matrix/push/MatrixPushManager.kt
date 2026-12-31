@@ -53,7 +53,6 @@ class MatrixNotificationDeduplicator(private val maxEntries: Int = 200) {
  */
 class MatrixPushManager(context: Context) {
     private val appContext = context.applicationContext
-    private val deduplicator = MatrixNotificationDeduplicator()
 
     fun ensureNotificationChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -173,5 +172,6 @@ class MatrixPushManager(context: Context) {
         const val CHANNEL_MESSAGES = "matrix_messages"
         const val CHANNEL_CALLS = "matrix_calls"
         const val EXTRA_MATRIX_ROOM_ID = "duo_matrix_room_id"
+        private val deduplicator = MatrixNotificationDeduplicator()
     }
 }

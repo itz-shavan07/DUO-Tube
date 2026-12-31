@@ -221,6 +221,12 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        intent.getStringExtra(com.edureminder.quicktube.chat.matrix.push.MatrixPushManager.EXTRA_MATRIX_ROOM_ID)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { roomId ->
+                navigate(com.edureminder.quicktube.core.navigation.MatrixChatRoute(roomId = roomId))
+                return
+            }
         intent.getStringExtra("open")?.let { open ->
             when {
                 open == "downloads" -> navigate(DownloadingRoute)

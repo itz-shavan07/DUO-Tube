@@ -11,6 +11,7 @@ import com.edureminder.quicktube.chat.matrix.data.MatrixCallState
 import com.edureminder.quicktube.chat.matrix.data.MatrixRtcCapability
 import com.edureminder.quicktube.chat.matrix.data.MatrixValidation
 import io.livekit.android.LiveKit
+import io.livekit.android.events.ParticipantEvent
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.events.collect
 import io.livekit.android.room.Room as LiveKitRoom
@@ -18,14 +19,19 @@ import io.livekit.android.room.track.CameraPosition
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.Track
 import io.livekit.android.room.track.VideoTrack
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.matrix.rustcomponents.sdk.Client
 import org.matrix.rustcomponents.sdk.Room as MatrixRoom
@@ -60,7 +66,9 @@ class MatrixRtcManager(
     private val mutableRemoteVideoTracks = MutableStateFlow<Map<String, VideoTrack>>(emptyMap())
     val remoteVideoTracks: StateFlow<Map<String, VideoTrack>> = mutableRemoteVideoTracks.asStateFlow()
 
+    private val callMutex = Mutex()
     private var eventCollectorJob: Job? = null
+    private var localParticipantEventJob: Job? = null
     private var activeMatrixRoom: MatrixRoom? = null
     private var activeMemberStateKey: String? = null
     private var previousAudioMode: Int = AudioManager.MODE_NORMAL
@@ -122,6 +130,7 @@ class MatrixRtcManager(
         isVideo: Boolean,
     ) {
         if (!hasMicrophonePermission()) {
+            runCatching { room.close() }
             mutableCallState.value = MatrixCallState.Error(
                 roomId = roomId,
                 isVideo = isVideo,
@@ -130,6 +139,7 @@ class MatrixRtcManager(
             return
         }
         if (isVideo && !hasCameraPermission()) {
+            runCatching { room.close() }
             mutableCallState.value = MatrixCallState.Error(
                 roomId = roomId,
                 isVideo = isVideo,
@@ -138,90 +148,97 @@ class MatrixRtcManager(
             return
         }
 
-        endCall(sendLeaveEvent = true, finalState = null)
-        mutableCallState.value = MatrixCallState.Connecting(
-            roomId = roomId,
-            roomTitle = roomTitle,
-            isVideo = isVideo,
-        )
-
-        try {
-            val capability = discoverCapabilities(client)
-            val serviceUrl = capability.serviceUrl
-                ?: throw IllegalStateException("This Matrix homeserver does not provide a LiveKit calling service.")
-
-            val (userId, deviceId, openIdToken) = withContext(Dispatchers.IO) {
-                Triple(client.userId(), client.deviceId(), client.requestOpenidToken())
-            }
-
-            val credentials = signaling.requestLiveKitCredentials(
-                serviceUrl = serviceUrl,
-                roomId = roomId,
-                deviceId = deviceId,
-                openIdAccessToken = openIdToken.accessToken,
-                openIdTokenType = openIdToken.tokenType,
-                matrixServerName = openIdToken.matrixServerName,
-                expiresInSeconds = openIdToken.expiresInSeconds.toLong(),
-            )
-
-            // Best-effort MatrixRTC room membership announcement so other clients see the call.
-            val stateKey = "_${userId}_$deviceId"
+        callMutex.withLock {
+            releaseLiveKitAndAudioLocked(sendLeaveEvent = true)
             activeMatrixRoom = room
-            activeMemberStateKey = stateKey
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val memberJson = MatrixRtcSignaling.buildCallMemberStateJson(
-                        deviceId = deviceId,
-                        serviceUrl = serviceUrl,
-                    )
-                    room.sendStateEventRaw(
-                        MatrixRtcSignaling.EVENT_CALL_MEMBER,
-                        stateKey,
-                        memberJson,
-                        null,
-                    )
-                }
-            }
-
-            val liveKitRoom = LiveKit.create(appContext)
-            mutableActiveLiveKitRoom.value = liveKitRoom
-            observeRoomEvents(liveKitRoom, roomId, roomTitle, isVideo)
-
-            configureAudioForCall(speakerOn = isVideo)
-            liveKitRoom.connect(url = credentials.url, token = credentials.jwt)
-
-            val localParticipant = liveKitRoom.localParticipant
-            localParticipant.setMicrophoneEnabled(true)
-            if (isVideo) {
-                localParticipant.setCameraEnabled(true)
-                val localTrack = localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
-                mutableLocalVideoTrack.value = localTrack
-            }
-
-            val remoteTracks = collectRemoteVideoTracks(liveKitRoom)
-            mutableRemoteVideoTracks.value = remoteTracks
-            mutableCallState.value = MatrixCallState.ActiveCall(
+            activeMemberStateKey = null
+            mutableCallState.value = MatrixCallState.Connecting(
                 roomId = roomId,
-                isVideo = isVideo,
-                participants = buildParticipantList(liveKitRoom),
                 roomTitle = roomTitle,
-                isMicMuted = false,
-                isCameraEnabled = isVideo,
-                isSpeakerOn = isVideo,
-                isFrontCamera = true,
-                isReconnecting = false,
-                startedAtMs = System.currentTimeMillis(),
-            )
-        } catch (failure: Exception) {
-            releaseLiveKitAndAudio(sendLeaveEvent = true)
-            mutableCallState.value = MatrixCallState.Error(
-                roomId = roomId,
                 isVideo = isVideo,
-                message = MatrixValidation.sanitizeErrorMessage(
-                    failure.message,
-                    "Could not connect the call. Check your connection and try again.",
-                ),
             )
+
+            try {
+                val capability = discoverCapabilities(client)
+                val serviceUrl = capability.serviceUrl
+                    ?: throw IllegalStateException("This Matrix homeserver does not provide a LiveKit calling service.")
+
+                val (userId, deviceId, openIdToken) = withContext(Dispatchers.IO) {
+                    Triple(client.userId(), client.deviceId(), client.requestOpenidToken())
+                }
+
+                val credentials = signaling.requestLiveKitCredentials(
+                    serviceUrl = serviceUrl,
+                    roomId = roomId,
+                    deviceId = deviceId,
+                    openIdAccessToken = openIdToken.accessToken,
+                    openIdTokenType = openIdToken.tokenType,
+                    matrixServerName = openIdToken.matrixServerName,
+                    expiresInSeconds = openIdToken.expiresInSeconds.toLong(),
+                )
+
+                // Best-effort MatrixRTC room membership announcement so other clients see the call.
+                val stateKey = "_${userId}_$deviceId"
+                activeMemberStateKey = stateKey
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val memberJson = MatrixRtcSignaling.buildCallMemberStateJson(
+                            deviceId = deviceId,
+                            serviceUrl = serviceUrl,
+                        )
+                        room.sendStateEventRaw(
+                            MatrixRtcSignaling.EVENT_CALL_MEMBER,
+                            stateKey,
+                            memberJson,
+                            null,
+                        )
+                    }
+                }
+
+                val liveKitRoom = LiveKit.create(appContext)
+                mutableActiveLiveKitRoom.value = liveKitRoom
+                observeRoomEvents(liveKitRoom, roomId, roomTitle, isVideo)
+
+                configureAudioForCall(speakerOn = isVideo)
+                liveKitRoom.connect(url = credentials.url, token = credentials.jwt)
+
+                val localParticipant = liveKitRoom.localParticipant
+                localParticipant.setMicrophoneEnabled(true)
+                if (isVideo) {
+                    localParticipant.setCameraEnabled(true)
+                    val localTrack = localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                    mutableLocalVideoTrack.value = localTrack
+                }
+
+                val remoteTracks = collectRemoteVideoTracks(liveKitRoom)
+                mutableRemoteVideoTracks.value = remoteTracks
+                mutableCallState.value = MatrixCallState.ActiveCall(
+                    roomId = roomId,
+                    isVideo = isVideo,
+                    participants = buildParticipantList(liveKitRoom),
+                    roomTitle = roomTitle,
+                    isMicMuted = false,
+                    isCameraEnabled = isVideo,
+                    isSpeakerOn = isVideo,
+                    isFrontCamera = true,
+                    isReconnecting = false,
+                    startedAtMs = System.currentTimeMillis(),
+                )
+            } catch (ce: CancellationException) {
+                releaseLiveKitAndAudioLocked(sendLeaveEvent = true)
+                mutableCallState.value = MatrixCallState.Idle
+                throw ce
+            } catch (failure: Exception) {
+                releaseLiveKitAndAudioLocked(sendLeaveEvent = true)
+                mutableCallState.value = MatrixCallState.Error(
+                    roomId = roomId,
+                    isVideo = isVideo,
+                    message = MatrixValidation.sanitizeErrorMessage(
+                        failure.message,
+                        "Could not connect the call. Check your connection and try again.",
+                    ),
+                )
+            }
         }
     }
 
@@ -229,11 +246,19 @@ class MatrixRtcManager(
     fun toggleMic() {
         val lkRoom = mutableActiveLiveKitRoom.value ?: return
         val current = mutableCallState.value as? MatrixCallState.ActiveCall ?: return
+        val targetRoomId = current.roomId
         val nextMuted = !current.isMicMuted
         scope.launch {
             runCatching { lkRoom.localParticipant.setMicrophoneEnabled(!nextMuted) }
                 .onSuccess {
-                    mutableCallState.value = current.copy(isMicMuted = nextMuted)
+                    if (lkRoom !== mutableActiveLiveKitRoom.value) return@onSuccess
+                    mutableCallState.update { state ->
+                        if (state is MatrixCallState.ActiveCall && state.roomId == targetRoomId) {
+                            state.copy(isMicMuted = nextMuted)
+                        } else {
+                            state
+                        }
+                    }
                 }
         }
     }
@@ -243,17 +268,25 @@ class MatrixRtcManager(
         val lkRoom = mutableActiveLiveKitRoom.value ?: return
         val current = mutableCallState.value as? MatrixCallState.ActiveCall ?: return
         if (!hasCameraPermission() && !current.isCameraEnabled) return
+        val targetRoomId = current.roomId
         val nextEnabled = !current.isCameraEnabled
         scope.launch {
             runCatching { lkRoom.localParticipant.setCameraEnabled(nextEnabled) }
                 .onSuccess {
+                    if (lkRoom !== mutableActiveLiveKitRoom.value) return@onSuccess
                     val localTrack = if (nextEnabled) {
                         lkRoom.localParticipant.getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
                     } else {
                         null
                     }
                     mutableLocalVideoTrack.value = localTrack
-                    mutableCallState.value = current.copy(isCameraEnabled = nextEnabled)
+                    mutableCallState.update { state ->
+                        if (state is MatrixCallState.ActiveCall && state.roomId == targetRoomId) {
+                            state.copy(isCameraEnabled = nextEnabled)
+                        } else {
+                            state
+                        }
+                    }
                 }
         }
     }
@@ -262,20 +295,34 @@ class MatrixRtcManager(
     fun switchCamera() {
         val current = mutableCallState.value as? MatrixCallState.ActiveCall ?: return
         val localTrack = mutableLocalVideoTrack.value ?: return
+        val targetRoomId = current.roomId
         val nextFront = !current.isFrontCamera
         val target = if (nextFront) CameraPosition.FRONT else CameraPosition.BACK
         runCatching { localTrack.switchCamera(position = target) }
             .onSuccess {
-                mutableCallState.value = current.copy(isFrontCamera = nextFront)
+                mutableCallState.update { state ->
+                    if (state is MatrixCallState.ActiveCall && state.roomId == targetRoomId) {
+                        state.copy(isFrontCamera = nextFront)
+                    } else {
+                        state
+                    }
+                }
             }
     }
 
     /** Toggles audio routing between speakerphone and earpiece. */
     fun toggleSpeaker() {
         val current = mutableCallState.value as? MatrixCallState.ActiveCall ?: return
+        val targetRoomId = current.roomId
         val nextSpeaker = !current.isSpeakerOn
         applySpeakerRouting(nextSpeaker)
-        mutableCallState.value = current.copy(isSpeakerOn = nextSpeaker)
+        mutableCallState.update { state ->
+            if (state is MatrixCallState.ActiveCall && state.roomId == targetRoomId) {
+                state.copy(isSpeakerOn = nextSpeaker)
+            } else {
+                state
+            }
+        }
     }
 
     /** Ends the active call, releases camera/mic/audio routing, and leaves the MatrixRTC state event. */
@@ -284,9 +331,11 @@ class MatrixRtcManager(
         finalState: MatrixCallState? = MatrixCallState.Idle,
     ) {
         scope.launch {
-            releaseLiveKitAndAudio(sendLeaveEvent = sendLeaveEvent)
-            if (finalState != null) {
-                mutableCallState.value = finalState
+            callMutex.withLock {
+                releaseLiveKitAndAudioLocked(sendLeaveEvent = sendLeaveEvent)
+                if (finalState != null) {
+                    mutableCallState.value = finalState
+                }
             }
         }
     }
@@ -297,8 +346,10 @@ class MatrixRtcManager(
 
     /** Suspends until LiveKit, audio routing, and the MatrixRTC leave event finish tearing down. */
     suspend fun awaitEndOrDismissCall() {
-        releaseLiveKitAndAudio(sendLeaveEvent = true)
-        mutableCallState.value = MatrixCallState.Idle
+        callMutex.withLock {
+            releaseLiveKitAndAudioLocked(sendLeaveEvent = true)
+            mutableCallState.value = MatrixCallState.Idle
+        }
     }
 
     private fun observeRoomEvents(
@@ -308,64 +359,115 @@ class MatrixRtcManager(
         isVideo: Boolean,
     ) {
         eventCollectorJob?.cancel()
+        localParticipantEventJob?.cancel()
+        localParticipantEventJob = scope.launch {
+            lkRoom.localParticipant.events.collect { event ->
+                if (lkRoom !== mutableActiveLiveKitRoom.value) return@collect
+                when (event) {
+                    is ParticipantEvent.LocalTrackPublished,
+                    is ParticipantEvent.LocalTrackUnpublished -> {
+                        val localTrack = lkRoom.localParticipant
+                            .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                        mutableLocalVideoTrack.value = localTrack
+                    }
+                    else -> Unit
+                }
+            }
+        }
         eventCollectorJob = scope.launch {
             lkRoom.events.collect { event ->
-                val current = mutableCallState.value as? MatrixCallState.ActiveCall
+                if (lkRoom !== mutableActiveLiveKitRoom.value) return@collect
                 when (event) {
                     is RoomEvent.Connected -> {
-                        if (current != null) {
-                            mutableCallState.value = current.copy(
-                                isReconnecting = false,
-                                participants = buildParticipantList(lkRoom),
-                            )
+                        mutableCallState.update { state ->
+                            if (state is MatrixCallState.ActiveCall && state.roomId == roomId) {
+                                state.copy(
+                                    isReconnecting = false,
+                                    participants = buildParticipantList(lkRoom),
+                                )
+                            } else {
+                                state
+                            }
                         }
                     }
                     is RoomEvent.Reconnecting -> {
-                        if (current != null) {
-                            mutableCallState.value = current.copy(isReconnecting = true)
+                        mutableCallState.update { state ->
+                            if (state is MatrixCallState.ActiveCall && state.roomId == roomId) {
+                                state.copy(isReconnecting = true)
+                            } else {
+                                state
+                            }
                         }
                     }
                     is RoomEvent.Reconnected -> {
-                        if (current != null) {
-                            mutableCallState.value = current.copy(
-                                isReconnecting = false,
-                                participants = buildParticipantList(lkRoom),
-                            )
+                        mutableCallState.update { state ->
+                            if (state is MatrixCallState.ActiveCall && state.roomId == roomId) {
+                                state.copy(
+                                    isReconnecting = false,
+                                    participants = buildParticipantList(lkRoom),
+                                )
+                            } else {
+                                state
+                            }
                         }
                     }
                     is RoomEvent.ParticipantConnected,
                     is RoomEvent.ParticipantDisconnected -> {
                         mutableRemoteVideoTracks.value = collectRemoteVideoTracks(lkRoom)
-                        if (current != null) {
-                            mutableCallState.value = current.copy(
-                                participants = buildParticipantList(lkRoom),
-                            )
+                        mutableCallState.update { state ->
+                            if (state is MatrixCallState.ActiveCall && state.roomId == roomId) {
+                                state.copy(participants = buildParticipantList(lkRoom))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                    is RoomEvent.TrackPublished -> {
+                        if (event.participant === lkRoom.localParticipant) {
+                            mutableLocalVideoTrack.value = lkRoom.localParticipant
+                                .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
+                        }
+                    }
+                    is RoomEvent.TrackUnpublished -> {
+                        if (event.participant === lkRoom.localParticipant) {
+                            mutableLocalVideoTrack.value = lkRoom.localParticipant
+                                .getTrackPublication(Track.Source.CAMERA)?.track as? LocalVideoTrack
                         }
                     }
                     is RoomEvent.TrackSubscribed,
                     is RoomEvent.TrackUnsubscribed -> {
                         mutableRemoteVideoTracks.value = collectRemoteVideoTracks(lkRoom)
-                        if (current != null) {
-                            mutableCallState.value = current.copy(
-                                participants = buildParticipantList(lkRoom),
-                            )
+                        mutableCallState.update { state ->
+                            if (state is MatrixCallState.ActiveCall && state.roomId == roomId) {
+                                state.copy(participants = buildParticipantList(lkRoom))
+                            } else {
+                                state
+                            }
                         }
                     }
                     is RoomEvent.Disconnected -> {
+                        if (lkRoom !== mutableActiveLiveKitRoom.value) return@collect
                         val reasonText = if (event.error != null) "Call disconnected." else "Call ended."
-                        releaseLiveKitAndAudio(sendLeaveEvent = true)
-                        mutableCallState.value = MatrixCallState.Ended(reasonText)
+                        callMutex.withLock {
+                            if (lkRoom !== mutableActiveLiveKitRoom.value) return@withLock
+                            releaseLiveKitAndAudioLocked(sendLeaveEvent = true)
+                            mutableCallState.value = MatrixCallState.Ended(reasonText)
+                        }
                     }
                     is RoomEvent.FailedToConnect -> {
-                        releaseLiveKitAndAudio(sendLeaveEvent = true)
-                        mutableCallState.value = MatrixCallState.Error(
-                            roomId = roomId,
-                            isVideo = isVideo,
-                            message = MatrixValidation.sanitizeErrorMessage(
-                                event.error.message,
-                                "Could not connect to $roomTitle.",
-                            ),
-                        )
+                        if (lkRoom !== mutableActiveLiveKitRoom.value) return@collect
+                        callMutex.withLock {
+                            if (lkRoom !== mutableActiveLiveKitRoom.value) return@withLock
+                            releaseLiveKitAndAudioLocked(sendLeaveEvent = true)
+                            mutableCallState.value = MatrixCallState.Error(
+                                roomId = roomId,
+                                isVideo = isVideo,
+                                message = MatrixValidation.sanitizeErrorMessage(
+                                    event.error.message,
+                                    "Could not connect to $roomTitle.",
+                                ),
+                            )
+                        }
                     }
                     else -> Unit
                 }
@@ -389,9 +491,14 @@ class MatrixRtcManager(
         }
     }
 
-    private suspend fun releaseLiveKitAndAudio(sendLeaveEvent: Boolean) {
-        eventCollectorJob?.cancel()
+    private suspend fun releaseLiveKitAndAudioLocked(sendLeaveEvent: Boolean) {
+        val myJob = currentCoroutineContext()[Job]
+        val roomJob = eventCollectorJob
+        val localJob = localParticipantEventJob
         eventCollectorJob = null
+        localParticipantEventJob = null
+        if (roomJob != null && roomJob !== myJob) roomJob.cancel()
+        if (localJob != null && localJob !== myJob) localJob.cancel()
 
         val lkRoom = mutableActiveLiveKitRoom.value
         mutableActiveLiveKitRoom.value = null
@@ -411,16 +518,22 @@ class MatrixRtcManager(
         val stateKey = activeMemberStateKey
         activeMatrixRoom = null
         activeMemberStateKey = null
-        if (sendLeaveEvent && matrixRoom != null && !stateKey.isNullOrBlank()) {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    matrixRoom.sendStateEventRaw(
-                        MatrixRtcSignaling.EVENT_CALL_MEMBER,
-                        stateKey,
-                        MatrixRtcSignaling.buildCallLeaveStateJson(),
-                        null,
-                    )
+        if (matrixRoom != null) {
+            try {
+                if (sendLeaveEvent && !stateKey.isNullOrBlank()) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            matrixRoom.sendStateEventRaw(
+                                MatrixRtcSignaling.EVENT_CALL_MEMBER,
+                                stateKey,
+                                MatrixRtcSignaling.buildCallLeaveStateJson(),
+                                null,
+                            )
+                        }
+                    }
                 }
+            } finally {
+                runCatching { matrixRoom.close() }
             }
         }
     }

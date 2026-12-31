@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.matrix.rustcomponents.sdk.AudioInfo
@@ -19,6 +20,7 @@ import org.matrix.rustcomponents.sdk.VideoInfo
 import java.io.File
 import java.security.MessageDigest
 import java.time.Duration
+import java.util.Locale
 
 /** Prepared outgoing attachment file copied safely into app-private cache on [Dispatchers.IO]. */
 data class PreparedAttachment(
@@ -46,7 +48,12 @@ class MatrixMediaManager(context: Context) {
         outgoingDir.mkdirs()
         val rawName = queryDisplayName(uri) ?: uri.lastPathSegment
         val safeName = MatrixValidation.sanitizeFilename(rawName, "attachment")
-        val mimeType = MatrixValidation.normalizeMimeType(appContext.contentResolver.getType(uri))
+        val resolverMime = appContext.contentResolver.getType(uri)
+        val mimeType = if (!resolverMime.isNullOrBlank()) {
+            MatrixValidation.normalizeMimeType(resolverMime)
+        } else {
+            inferMimeTypeFromFilename(safeName)
+        }
         val kind = MatrixValidation.classifyMediaKind(mimeType)
         val tempFile = File(outgoingDir, "${System.currentTimeMillis()}-$safeName")
         try {
@@ -157,18 +164,32 @@ class MatrixMediaManager(context: Context) {
             true,
             tempDir.absolutePath,
         )
+        val stagingTarget = File(downloadCacheDir, "$cacheKey-${System.nanoTime()}.part")
         try {
-            val persisted = runCatching { handle.persist(cachedTarget.absolutePath) }.getOrDefault(false)
-            if (!persisted || !cachedTarget.isFile) {
+            val persisted = runCatching { handle.persist(stagingTarget.absolutePath) }.getOrDefault(false)
+            if (!persisted || !stagingTarget.isFile || stagingTarget.length() <= 0L) {
+                stagingTarget.delete()
                 val srcFile = File(handle.path())
                 require(srcFile.isFile) { "Downloaded media file was not found." }
-                srcFile.copyTo(cachedTarget, overwrite = true)
+                srcFile.copyTo(stagingTarget, overwrite = true)
             }
-            require(cachedTarget.isFile && cachedTarget.length() > 0L) {
+            require(stagingTarget.isFile && stagingTarget.length() > 0L) {
                 "Downloaded media file is empty."
             }
+            if (!stagingTarget.renameTo(cachedTarget)) {
+                if (cachedTarget.isFile && cachedTarget.length() > 0L) {
+                    stagingTarget.delete()
+                } else {
+                    cachedTarget.delete()
+                    check(stagingTarget.renameTo(cachedTarget)) { "Could not finalize downloaded media file." }
+                }
+            }
             cachedTarget
+        } catch (error: Throwable) {
+            stagingTarget.delete()
+            throw error
         } finally {
+            stagingTarget.delete()
             runCatching { handle.close() }
         }
     }
@@ -193,6 +214,12 @@ class MatrixMediaManager(context: Context) {
     /** Deletes an individual staged outgoing file after send completes or fails. */
     fun deleteTempFile(file: File?) {
         runCatching { file?.delete() }
+    }
+
+    private fun inferMimeTypeFromFilename(filename: String): String {
+        val ext = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val mapped = if (ext.isNotEmpty()) MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) else null
+        return MatrixValidation.normalizeMimeType(mapped)
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {

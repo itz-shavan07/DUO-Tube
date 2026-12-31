@@ -124,7 +124,9 @@ fun AppNavHost(nav: NavHostController, onReplayTutorial: () -> Unit = {}) {
     val playing by player.state.collectAsStateWithLifecycle()
     // The floating window is showing the video instead.
     val floating by com.edureminder.quicktube.core.playerui.PipState.floating.collectAsStateWithLifecycle()
-    val showMini = !floating && dest?.let { d -> !d.hasRoute(PlayerRoute::class) && !d.hasRoute(VideoRoute::class) } ?: false
+    val showMini = !floating && dest?.let { d ->
+        !d.hasRoute(PlayerRoute::class) && !d.hasRoute(VideoRoute::class) && !d.hasRoute(MatrixChatRoute::class)
+    } ?: false
     val barHidden = remember { mutableStateOf(false) }
     // The mini player only draws when something is loaded; nothing playing = no space kept for it.
     val miniVisible = showMini && !barHidden.value && playing.current != null
@@ -260,7 +262,7 @@ fun AppNavHost(nav: NavHostController, onReplayTutorial: () -> Unit = {}) {
                         openLocalPlaylist = { id -> nav.navigate(LocalPlaylistRoute(id)) },
                         openYouTubeAccount = { nav.navigate(YouTubeAccountRoute) },
                         openSpotifyAccount = { nav.navigate(SpotifyAccountRoute) },
-                        openMatrixChat = { nav.navigate(MatrixChatRoute) },
+                        openMatrixChat = { nav.navigate(MatrixChatRoute()) },
                         openTutorial = onReplayTutorial,
                         openSettings = {
                             nav.navigate(SettingsRoute) {
@@ -307,7 +309,7 @@ fun AppNavHost(nav: NavHostController, onReplayTutorial: () -> Unit = {}) {
                         largeFiles = { nav.navigate(LargeFilesRoute) },
                         region = { nav.navigate(LanguageRoute) },
                         about = { nav.navigate(AboutRoute) },
-                        matrixChat = { nav.navigate(MatrixChatRoute) },
+                        matrixChat = { nav.navigate(MatrixChatRoute()) },
                         replayTutorial = onReplayTutorial,
                         library = {
                             nav.navigate(LibraryRoute) {
@@ -332,7 +334,10 @@ fun AppNavHost(nav: NavHostController, onReplayTutorial: () -> Unit = {}) {
                     openStatusSaver = { nav.navigate(StatusSaverRoute) },
                 )
             }
-            composable<MatrixChatRoute> { MatrixChatScreen(onBack = nav::popBackStack) }
+            composable<MatrixChatRoute> { e ->
+                val route = e.toRoute<MatrixChatRoute>()
+                MatrixChatScreen(onBack = nav::popBackStack, initialRoomId = route.roomId)
+            }
             composable<DownloadSettingsRoute> { DownloadSettingsScreen(nav::popBackStack) }
             composable<PlayerSettingsRoute> { PlayerSettingsScreen(nav::popBackStack) }
             composable<NotificationSettingsRoute> { NotificationSettingsScreen(nav::popBackStack) }

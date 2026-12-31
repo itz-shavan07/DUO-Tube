@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.edureminder.quicktube.chat.matrix.MatrixPlatformInit
+import com.edureminder.quicktube.chat.matrix.push.MatrixFirebaseMessagingService
 import com.edureminder.quicktube.chat.matrix.push.MatrixPushManager
 import com.edureminder.quicktube.chat.matrix.rtc.MatrixRtcManager
 import kotlinx.coroutines.CancellationException
@@ -714,6 +715,7 @@ class MatrixClientRepository(context: Context) {
             }
 
             activePushConfig = MatrixPushConfig()
+            MatrixFirebaseMessagingService.clearStoredToken(appContext)
             resetClientStateLocked(clearStoredSession = true, wipeStorage = true, logoutRemote = true)
             mediaManager.clearAllCaches()
         }

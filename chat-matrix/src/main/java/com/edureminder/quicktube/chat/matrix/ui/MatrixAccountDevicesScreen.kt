@@ -1,7 +1,12 @@
 package com.edureminder.quicktube.chat.matrix.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
+import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,8 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.edureminder.quicktube.chat.matrix.data.MatrixAccount
 import com.edureminder.quicktube.chat.matrix.data.MatrixClientRepository
 import com.edureminder.quicktube.chat.matrix.data.MatrixDeviceInfo
@@ -79,17 +88,40 @@ internal fun MatrixAccountDevicesScreen(
     var renameDraft by remember { mutableStateOf("") }
     var removeTarget by remember { mutableStateOf<MatrixDeviceInfo?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmOverwriteRecovery by remember { mutableStateOf(false) }
+    var pushStatus by remember(account.userId) { mutableStateOf(repository.pushStatus()) }
+    var hasNotifPerm by remember { mutableStateOf(repository.pushManager.hasNotificationPermission()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        hasNotifPerm = granted || repository.pushManager.hasNotificationPermission()
+        pushStatus = repository.pushStatus()
         Toast.makeText(
             context,
             if (granted) "Notification permission granted" else "Notifications remain disabled",
             Toast.LENGTH_SHORT,
         ).show()
+    }
+
+    LifecycleResumeEffect(account.userId) {
+        hasNotifPerm = repository.pushManager.hasNotificationPermission()
+        pushStatus = repository.pushStatus()
+        onPauseOrDispose {}
+    }
+
+    fun createRecoveryKey() {
+        scope.launch {
+            busy = true; error = null; recoveryKey = null
+            try {
+                recoveryKey = repository.enableRecovery()
+                recoveryStateLabel = repository.recoveryState().name.lowercase()
+            } catch (f: Exception) {
+                error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not create recovery key.")
+            } finally { busy = false }
+        }
     }
 
     fun refreshDevices() {
@@ -112,9 +144,6 @@ internal fun MatrixAccountDevicesScreen(
         rtcCapability = runCatching { repository.discoverRtcCapabilities() }.getOrNull()
         refreshDevices()
     }
-
-    val pushStatus = remember(account.userId) { repository.pushStatus() }
-    val hasNotifPerm = remember { repository.pushManager.hasNotificationPermission() }
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         QtTopBar(
@@ -245,17 +274,13 @@ internal fun MatrixAccountDevicesScreen(
                         Button(
                             enabled = !busy,
                             onClick = {
-                                scope.launch {
-                                    busy = true; error = null; recoveryKey = null
-                                    try {
-                                        recoveryKey = repository.enableRecovery()
-                                        recoveryStateLabel = repository.recoveryState().name.lowercase()
-                                    } catch (f: Exception) {
-                                        error = MatrixValidation.sanitizeErrorMessage(f.message, "Could not create recovery key.")
-                                    } finally { busy = false }
+                                if (recoveryStateLabel == "enabled") {
+                                    confirmOverwriteRecovery = true
+                                } else {
+                                    createRecoveryKey()
                                 }
                             },
-                        ) { Text("Create recovery key") }
+                        ) { Text(if (recoveryStateLabel == "enabled") "Regenerate recovery key" else "Create recovery key") }
                         recoveryKey?.let { key ->
                             Text(
                                 "Save this key offline. It is shown only once and is never stored by DUO Tube.",
@@ -263,12 +288,34 @@ internal fun MatrixAccountDevicesScreen(
                                 color = MaterialTheme.colorScheme.error,
                             )
                             SelectionContainer { Text(key, style = MaterialTheme.typography.bodyMedium) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val clip = ClipData.newPlainText("Matrix recovery key", key).apply {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                description.extras = PersistableBundle().apply {
+                                                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                                }
+                                            }
+                                        }
+                                        clipboard?.setPrimaryClip(clip)
+                                        Toast.makeText(context, "Recovery key copied", Toast.LENGTH_SHORT).show()
+                                    },
+                                ) { Text("Copy") }
+                                TextButton(onClick = { recoveryKey = null }) { Text("I've saved it — clear") }
+                            }
                         }
                         OutlinedTextField(
                             value = recoveryInput,
                             onValueChange = { recoveryInput = it },
                             label = { Text("Restore with existing recovery key") },
                             singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         TextButton(
@@ -428,6 +475,25 @@ internal fun MatrixAccountDevicesScreen(
                 }) { Text("Sign out", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmOverwriteRecovery) {
+        AlertDialog(
+            onDismissRequest = { confirmOverwriteRecovery = false },
+            title = { Text("Replace existing recovery key?") },
+            text = {
+                Text("Key backup is already enabled. Creating a new recovery key will replace your previous key. Make sure you save the new key somewhere safe.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmOverwriteRecovery = false
+                        createRecoveryKey()
+                    },
+                ) { Text("Replace key", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmOverwriteRecovery = false }) { Text("Cancel") } },
         )
     }
 }
