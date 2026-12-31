@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
-ksp = "2.3.12"
+kotlin = "2.5.0"
+ksp = "2.3.16"
 coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.3.0"
@@ -22,7 +22,7 @@ coil = "3.6.3"
 matrixSdk = "26.11.17"
 rustlsPlatformVerifier = "0.2.0"
 okhttp = "5.5.1"
-serialization = "1.12.0"
+serialization = "1.13.0"
 coroutines = "1.11.0"
 media3 = "1.11.1"
 # Prebuilt FFmpeg audio decoders (AC-3, E-AC-3, DTS, TrueHD, WMA…) for Media3, by Jellyfin.
